@@ -34,6 +34,10 @@ npm run vendor # refresh vendor/ and data/ after changing a dependency version
 
 When you add a source file, list it in `service-worker.js` so it works offline.
 
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
+
 ## Credits
 
-[Stockfish.js](https://github.com/nmrugg/stockfish.js) and [Chessground](https://github.com/lichess-org/chessground) are licensed under the GPL-3.0. Also [chess.js](https://github.com/jhlywa/chess.js), [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm). Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings). Licenses are in `vendor/licenses/`.
+[Stockfish.js](https://github.com/nmrugg/stockfish.js) and [Chessground](https://github.com/lichess-org/chessground) are also licensed under the GPL-3.0. Also [chess.js](https://github.com/jhlywa/chess.js), [Preact](https://preactjs.com) and [htm](https://github.com/developit/htm). Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings). Licenses are in `vendor/licenses/`.

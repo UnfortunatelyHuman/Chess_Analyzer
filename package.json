@@ -1,6 +1,7 @@
 {
   "name": "chess-analyzer",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "start": "npx --yes http-server -p 8080 -c-1",
