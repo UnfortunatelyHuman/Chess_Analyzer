@@ -1,15 +1,17 @@
 // Keeps the app usable offline. The network wins whenever it is available, so a
 // new release shows up on the next load; the cache is only a fallback. Large
 // files under vendor/ and data/ are served from cache and refreshed behind it.
-const CACHE = "chess-analyzer-2";
+const CACHE = "chess-analyzer-3";
 
 const FILES = `
-./ favicon.svg manifest.json styles/app.css data/openings.json
-src/main.js src/app.js src/store.js src/session.js src/match.js
-src/lib/analysis.js src/lib/coach.js src/lib/engine.js src/lib/lessons.js src/lib/openings.js
-src/lib/pgn.js src/lib/score.js src/lib/sound.js src/lib/sources.js src/lib/tree.js
-src/components/board.js src/components/icons.js src/components/mini-board.js src/components/moves.js src/components/parts.js
-src/views/games.js src/views/play.js src/views/review.js src/views/settings.js src/views/train.js
+./ favicon.svg manifest.json styles/app.css assets/logo.svg data/openings.json data/puzzles.json
+src/app.js src/components/board.js src/components/icons.js src/components/mini-board.js src/components/moves.js
+src/components/parts.js src/components/sheet.js src/components/solver.js src/components/workspace.js src/import.js
+src/lib/analysis.js src/lib/coach.js src/lib/engine.js src/lib/insights.js src/lib/lessons.js
+src/lib/openings.js src/lib/pgn.js src/lib/puzzles.js src/lib/score.js src/lib/sound.js
+src/lib/sources.js src/lib/tree.js src/main.js src/match.js src/queue.js
+src/session.js src/store.js src/views/editor.js src/views/games.js src/views/home.js
+src/views/insights.js src/views/play.js src/views/review.js src/views/settings.js src/views/train.js
 vendor/preact.js vendor/preact-hooks.js vendor/htm.js vendor/htm-preact.js vendor/signals.js vendor/signals-core.js
 vendor/chess.js vendor/chessground.js vendor/chessground.base.css vendor/chessground.cburnett.css
 vendor/stockfish.js vendor/stockfish.wasm

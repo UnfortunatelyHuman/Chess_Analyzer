@@ -5,17 +5,25 @@ import { material, moveLabel } from "../lib/tree.js";
 
 const NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen" };
 
-export function PlayerBar({ name, rating, color, fen, clock, running = false, low = false, result, showCaptured = true }) {
+export const PieceIcon = ({ role, color = "white" }) => html`<span class="cg-wrap piece-icon" aria-hidden="true"><piece class="${role} ${color}"></piece></span>`;
+
+/** The king of a side on a square, wherever we say whose move or whose pieces it is. */
+export const SideMark = ({ color }) => html`
+  <span class="player-avatar" role="img" aria-label=${color === "w" ? "White" : "Black"}><${PieceIcon} role="king" color=${color === "w" ? "white" : "black"} /></span>`;
+
+export function PlayerBar({ name, rating, piece = null, color, fen, clock, active = false, running = false, low = false, result, showCaptured = true }) {
   const { balance, capturedBy } = material(fen);
   const lead = color === "w" ? balance : -balance;
   return html`
-    <div class="player">
-      <span class="player-side ${color}" aria-label=${color === "w" ? "White" : "Black"}></span>
+    <div class="player ${active ? "to-move" : ""}">
+      ${piece
+        ? html`<span class="player-avatar"><${PieceIcon} role=${piece} color=${color === "w" ? "white" : "black"} /></span>`
+        : html`<${SideMark} color=${color} />`}
       <span class="player-name">${name}</span>
       ${rating && html`<span class="player-rating">${rating}</span>`}
       ${result && html`<span class="player-result">${result}</span>`}
       <span class="captured" aria-hidden="true">
-        ${showCaptured && capturedBy[color].map((p) => html`<span class="cg-wrap piece-icon"><piece class="${NAMES[p]} ${color === "w" ? "black" : "white"}"></piece></span>`)}
+        ${showCaptured && capturedBy[color].map((p) => html`<${PieceIcon} role=${NAMES[p]} color=${color === "w" ? "black" : "white"} />`)}
         ${lead > 0 && html`<span class="lead">+${lead}</span>`}
       </span>
       ${clock && html`<span class="clock ${running ? "running" : ""} ${low ? "low" : ""}">${clock}</span>`}
@@ -27,7 +35,7 @@ export function EvalBar({ score, orientation }) {
   const ahead = score?.mate !== undefined ? white > 50 : (score?.cp ?? 0) >= 0;
   return html`
     <div class="eval-bar ${orientation === "b" ? "flipped" : ""}" role="img" aria-label=${`Evaluation ${formatScore(score)}`}>
-      <div class="eval-white" style=${{ transform: `scaleY(${white / 100})` }}></div>
+      <div class="eval-white" style=${{ "--share": white / 100 }}></div>
       <span class="eval-text ${ahead ? "on-white" : "on-black"}">${score ? formatScore(score).replace(/^[+−]/, "") : ""}</span>
     </div>`;
 }

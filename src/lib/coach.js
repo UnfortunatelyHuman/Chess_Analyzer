@@ -46,6 +46,25 @@ function chances(before, after, color) {
   return `Winning chances went from ${a}% to ${b}%.`;
 }
 
+/** What went wrong, as one word: allowedMate, missedMate, lost, missed or drift. */
+export function errorKind({ node, before, after }) {
+  const color = node.color;
+  const foe = color === "w" ? "b" : "w";
+  if (matesFor(after.score, foe) && !matesFor(before.score, foe)) return "allowedMate";
+  if (matesFor(before.score, color) && !matesFor(after.score, color)) return "missedMate";
+  const { played, missed } = swings({ node, before, after });
+  const cost = pawnsFor(before.score, color) - pawnsFor(after.score, color);
+  const believable = (points) => cost >= points * 0.4;
+  if (played < 0 && played < missed && believable(-played)) return "lost";
+  if (missed > 0 && missed > played && believable(missed)) return "missed";
+  return "drift";
+}
+
+const swings = ({ node, before, after }) => ({
+  played: materialSwing(node.parent.fen, [node.uci, ...after.pv], node.color),
+  missed: materialSwing(node.parent.fen, before.pv, node.color),
+});
+
 /**
  * Explain a graded move.
  * before/after: { score, best, pv } for the positions either side of the move.
@@ -97,19 +116,13 @@ export function explain({ node, before, after, grade, you = null, opening = null
   }
 
   out.headline = { inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder" }[grade];
-  const missedMate = matesFor(before.score, color) && !matesFor(after.score, color);
-  const allowsMate = matesFor(after.score, foe) && !matesFor(before.score, foe);
-  const played = materialSwing(parent, [node.uci, ...after.pv], color);
-  const missed = materialSwing(parent, before.pv, color);
-  const cost = pawnsFor(before.score, color) - pawnsFor(after.score, color);
-  const believable = (points) => cost >= points * 0.4;
+  const kind = errorKind({ node, before, after });
+  const { played, missed } = swings({ node, before, after });
   const facts = [];
-  if (allowsMate) facts.push(`${node.san} allows ${mateIn(after.score)}.`);
-  if (missedMate) facts.push(`${cap(who)} had ${mateIn(before.score)} with ${best}.`);
-  if (!allowsMate && !missedMate) {
-    if (played < 0 && played < missed && believable(-played)) facts.push(`After this, ${who} ${verb("lose")} ${amount(played)}.`);
-    else if (missed > 0 && missed > played && believable(missed)) facts.push(`${best} would have won ${amount(missed)}.`);
-  }
+  if (kind === "allowedMate") facts.push(`${node.san} allows ${mateIn(after.score)}.`);
+  if (matesFor(before.score, color) && !matesFor(after.score, color)) facts.push(`${cap(who)} had ${mateIn(before.score)} with ${best}.`);
+  if (kind === "lost") facts.push(`After this, ${who} ${verb("lose")} ${amount(played)}.`);
+  if (kind === "missed") facts.push(`${best} would have won ${amount(missed)}.`);
   facts.push(chances(before.score, after.score, color));
   out.detail = facts.join(" ");
   return out;

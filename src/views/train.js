@@ -1,167 +1,263 @@
 import { html } from "htm/preact";
 import { computed } from "@preact/signals";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { Chess } from "chess.js";
-import { games, openingsReady, practice, recordPractice } from "../store.js";
-import { gradeGame } from "../lib/analysis.js";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { games, openingsReady, practice, puzzles, recordPractice, recordPuzzle, recordRush } from "../store.js";
 import { Engine } from "../lib/engine.js";
 import { formatScore, matesFor, winPercentFor } from "../lib/score.js";
 import { LESSONS } from "../lib/lessons.js";
-import { addMove, createRoot, lineText, mainLine, moveLabel, turnOf, uciToMove } from "../lib/tree.js";
-import { buildTree } from "../lib/pgn.js";
-import { play, playMove } from "../lib/sound.js";
+import { loadPuzzles, pickPuzzle, puzzleById, THEMES, toExercise } from "../lib/puzzles.js";
+import { mistakeExercise, mistakesIn } from "../lib/insights.js";
+import { lineText } from "../lib/tree.js";
+import { getRoot, openPosition, playLine } from "../session.js";
 import { Board } from "../components/board.js";
 import { MiniBoard } from "../components/mini-board.js";
+import { useSolver } from "../components/solver.js";
+import { Action, Workspace } from "../components/workspace.js";
+import { SideMark } from "../components/parts.js";
 import { Icon } from "../components/icons.js";
 
-/** Every mistake and blunder from reviewed games (yours only, where we know which side you were). */
-const puzzles = computed(() => {
-  openingsReady.value;
-  return games.value.flatMap((game) => {
-    const evals = game.analysis?.evals;
-    if (evals?.length !== game.moves.length + 1) return [];
-    const nodes = mainLine(buildTree(game));
-    return gradeGame(nodes, evals).flatMap((grade, i) => {
-      if (grade !== "mistake" && grade !== "blunder") return [];
-      if (game.you && nodes[i].color !== game.you) return [];
-      const before = nodes[i - 1];
-      return [{
-        key: `${game.id}:${i}`, gameId: game.id, fen: before.fen, previous: before.uci, answer: evals[i - 1].best, pv: evals[i - 1].pv, score: evals[i - 1].score,
-        title: `${game.white} against ${game.black}`, played: `${moveLabel(nodes[i])} ${nodes[i].san}`, playedUci: nodes[i].uci,
-      }];
-    });
-  });
-});
+/** Every mistake from reviewed games (yours only, where we know which side you were). */
+export const mistakes = computed(() => (openingsReady.value, games.value.flatMap(mistakesIn)));
+export const dueMistakes = computed(() => mistakes.value.filter((m) => (practice.value[m.key]?.due ?? 0) <= Date.now()));
 
-const isDue = (p) => (practice.value[p.key]?.due ?? 0) <= Date.now();
+export function Train({ mode, param }) {
+  if (mode === "puzzles") return html`<${Loaded}><${Rated} start=${param} /><//>`;
+  if (mode === "rush") return html`<${Loaded}><${Rush} /><//>`;
+  if (mode === "mistakes") return html`<${Mistakes} key=${param} gameId=${param} />`;
+  if (mode === "patterns") return html`<${Patterns} key=${param} from=${Number(param) || 0} />`;
+  return html`<${Overview} />`;
+}
 
-const lessonPuzzle = (l) => ({ key: `lesson:${l.id}`, fen: l.fen, previous: null, answer: l.answer, pv: [l.answer], title: l.title, goal: l.goal, why: l.why });
-
-export function Train({ param }) {
-  const [queue, setQueue] = useState(null);
-  // A link from a report goes straight into that game's mistakes.
-  useEffect(() => {
-    if (!param) return;
-    const mine = puzzles.value.filter((p) => p.gameId === param);
-    if (mine.length) setQueue(mine);
-  }, [param]);
-
-  if (queue) return html`<${Solve} queue=${queue} onDone=${() => (param ? (location.hash = "#/train") : setQueue(null))} />`;
-
-  const all = puzzles.value;
-  const due = all.filter(isDue);
+function Overview() {
+  const p = puzzles.value;
+  const all = mistakes.value;
+  const due = dueMistakes.value.length;
   const learnt = LESSONS.filter((l) => practice.value[`lesson:${l.id}`]?.streak);
   return html`
-    <div class="train">
+    <div class="page-body train">
+      <h1>Train</h1>
+      <div class="train-top">
+        <a class="feature" href="#/train/puzzles">
+          <span class="feature-figure">${p.rating}</span>
+          <h2>Puzzles at your level</h2>
+          <p>${p.played ? `Your puzzle rating, after ${p.played} ${p.played === 1 ? "puzzle" : "puzzles"}.` : "Where everyone starts. It settles after a few puzzles."}</p>
+          <span class="button primary">Solve puzzles</span>
+        </a>
+        <a class="feature plain" href="#/train/rush">
+          <span class="feature-figure">${p.rush || "3:00"}</span>
+          <h2>Puzzle rush</h2>
+          <p>${p.rush ? "Your best score. Three minutes, three mistakes." : "Solve as many as you can in three minutes. Three mistakes end it."}</p>
+          <span class="button">Start a rush</span>
+        </a>
+        <div class="feature plain">
+          <span class="feature-figure">${due}</span>
+          <h2>Your own mistakes</h2>
+          <p>${!all.length ? "When you review a game, its mistakes come here as puzzles."
+            : due ? `Ready to practice, out of ${all.length} from your games.`
+            : `You're up to date. The next one is due ${nextDue(all)}.`}</p>
+          ${all.length ? html`<a class="button" href="#/train/mistakes">${due ? "Practice them" : "Practice anyway"}</a>` : html`<a class="button" href="#/games">Review a game</a>`}
+        </div>
+      </div>
       <section>
-        <h1>Practice your own mistakes</h1>
-        ${!all.length
-          ? html`<p>When you review a game, its mistakes turn into puzzles here. Each one comes back a day later, then after longer gaps as you keep solving it.</p>
-              <a class="button primary" href="#/games">Review a game</a>`
-          : html`<p>${due.length ? `${due.length} ${due.length === 1 ? "position is" : "positions are"} ready to practice${due.length < all.length ? `, out of ${all.length}` : ""}.` : `You're up to date. The next position is due ${nextDue(all)}.`}</p>
-              ${due.length > 0
-                ? html`<button type="button" class="primary" onClick=${() => setQueue(due.slice(0, 20))}>Start practicing</button>`
-                : html`<button type="button" onClick=${() => setQueue(all.slice(0, 20))}>Practice anyway</button>`}`}
+        <h2>Pick a theme</h2>
+        <ul class="themes">
+          ${Object.entries(THEMES).map(([id, name]) => html`<li><a class="chip" href=${`#/train/puzzles/${id}`}>${name}</a></li>`)}
+        </ul>
       </section>
       <section>
         <h2>Learn the patterns</h2>
-        <p>${learnt.length ? `${learnt.length} of ${LESSONS.length} solved.` : "Short positions that show one idea each."}</p>
+        <p class="quiet">${learnt.length ? `${learnt.length} of ${LESSONS.length} solved.` : "One idea at a time, each in a single move."}</p>
         <ul class="lessons">
-          ${LESSONS.map((l, i) => html`<li><button type="button" onClick=${() => setQueue(LESSONS.slice(i).map(lessonPuzzle))}>
-            <${MiniBoard} fen=${l.fen} /><span>${l.title}</span>${learnt.includes(l) && html`<span class="mark mark-best" title="Solved">✓</span>`}</button></li>`)}
+          ${LESSONS.map((l, i) => html`<li><a href=${`#/train/patterns/${i}`}>
+            <${MiniBoard} fen=${l.fen} /><span>${l.title}</span>${learnt.includes(l) && html`<span class="mark mark-best" title="Solved">✓</span>`}</a></li>`)}
         </ul>
       </section>
     </div>`;
 }
 
 const nextDue = (all) =>
-  new Date(Math.min(...all.map((p) => practice.value[p.key]?.due ?? Infinity))).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  new Date(Math.min(...all.map((m) => practice.value[m.key]?.due ?? Infinity))).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 
-function Solve({ queue, onDone }) {
-  const [index, setIndex] = useState(0);
-  const [state, setState] = useState({ phase: "try" }); // try | checking | wrong | solved | shown
-  const [hinted, setHinted] = useState(false);
-  const engine = useRef(null);
-  const clean = useRef(true); // solved first time, with no help
-  useEffect(() => () => engine.current?.terminate(), []);
-  const puzzle = queue[index];
-  const color = turnOf(puzzle?.fen ?? " w");
+/** Waits for the puzzle file before showing its children. */
+function Loaded({ children }) {
+  const [state, setState] = useState("loading");
+  const load = () => (setState("loading"), loadPuzzles().then(() => setState("ready"), (e) => setState(e.message)));
+  useEffect(() => void load(), []);
+  if (state === "ready") return children;
+  if (state === "loading") return html`<p class="page-body quiet">Setting up the board…</p>`;
+  return html`<div class="page-body blank"><h1>No puzzles yet</h1><p>${state}</p><button type="button" class="primary" onClick=${load}>Try again</button></div>`;
+}
 
-  if (!puzzle) {
-    return html`<div class="blank wide"><h1>That's the set done</h1><p>Anything you missed will be waiting next time.</p>
-      <button type="button" class="primary" onClick=${onDone}>Back to training</button></div>`;
-  }
+const SIDE = { w: "White", b: "Black" };
 
-  const finish = (phase, extra = {}) => {
-    recordPractice(puzzle.key, phase === "solved" && clean.current);
-    setState({ phase, ...extra });
-    play(phase === "solved" ? "right" : "move");
+/**
+ * One exercise on the board. The solver keeps its own state, so give this a key.
+ * `after(outcome)` returns what to say once it's over.
+ */
+function Exercise({ exercise, judge, onResult, onNext, nextLabel = "Next", top, title, prompt, after }) {
+  const [outcome, setOutcome] = useState(null);
+  const solver = useSolver(exercise, { judge, onResult: (o) => (setOutcome(o), onResult?.(o)) });
+  const { phase, text, color, over, missed } = solver;
+  const side = SIDE[color];
+  const headline = {
+    setup: "Watch the last move",
+    try: missed ? "Not that one. Look again." : solver.step > 0 ? "Good. Keep going." : `${side} to move`,
+    reply: "Good. Keep going.",
+    checking: "Checking that move",
+    wrong: "Not that one",
+    solved: outcome === "solved" ? "Solved!" : "Got there",
+    showing: "Here's how it goes",
+    shown: "That's the solution",
+  }[phase];
+  const analyze = () => {
+    openPosition(exercise.fen);
+    playLine(getRoot(), exercise.setup ? [exercise.setup, ...exercise.line] : exercise.line);
+    location.hash = "#/board";
   };
+  return html`
+    <${Workspace} title=${title} back="#/train" top=${top}
+      board=${html`<${Board} ...${solver.board} label=${title} />`}
+      actions=${over
+        ? html`<${Action} icon="search" label="Analyze" onClick=${analyze} /><${Action} main icon="next" label=${nextLabel} onClick=${onNext} />`
+        : phase === "wrong" && text
+          ? html`<${Action} icon="eye" label="Solution" onClick=${solver.reveal} /><${Action} main icon="undo" label="Try again" onClick=${solver.again} />`
+          : html`<${Action} icon="hint" label=${solver.hint >= 1 ? "Show the move" : "Hint"} onClick=${solver.askHint} disabled=${phase !== "try" || solver.hint >= 2} />
+            <${Action} icon="eye" label="Solution" onClick=${solver.reveal} disabled=${phase !== "try"} />`}>
+      <section class="coach ${phase === "solved" ? "tone-best" : phase === "wrong" || missed ? "tone-mistake" : ""}" aria-live="polite">
+        <h2><${SideMark} color=${color} />${headline}</h2>
+        ${!over && phase !== "wrong" && html`<p>${prompt ?? `Find the best move for ${side}.`}</p>`}
+        ${text && html`<p>${text}</p>`}
+        ${over && after?.(outcome)}
+      </section>
+    <//>`;
+}
 
-  const attempt = async (uci) => {
-    const node = addMove(createRoot(puzzle.fen), uciToMove(uci));
-    if (!node) return false;
-    playMove(node);
-    if (node.uci === puzzle.answer || new Chess(node.fen).isCheckmate()) return finish("solved", { node, text: puzzle.why ?? "That's the engine's choice." });
-    const wrong = (text) => {
-      clean.current = false;
-      play("wrong");
-      setState({ phase: "wrong", node, text });
-    };
-    if (puzzle.why) return wrong("That isn't the pattern here. Look again.");
-    if (node.uci === puzzle.playedUci) return wrong("That's the move from the game. Look for something better.");
-    setState({ phase: "checking", node });
+function Rated({ start }) {
+  const theme = THEMES[start] ? start : null;
+  const pick = (avoid) => pickPuzzle({ rating: puzzles.peek().rating, theme, seen: puzzles.peek().seen, avoid: new Set(avoid) });
+  const [puzzle, setPuzzle] = useState(() => (!theme && puzzleById(start)) || pick([]));
+  const [change, setChange] = useState(0);
+  const [run, setRun] = useState(0);
+  const exercise = useMemo(() => toExercise(puzzle), [puzzle]);
+  const { rating } = puzzles.value;
+  const result = (o) => {
+    setChange(recordPuzzle(puzzle, o));
+    setRun(o === "solved" ? run + 1 : 0);
+  };
+  const next = () => {
+    setChange(0);
+    setPuzzle(pick([puzzle.id]));
+  };
+  return html`<${Exercise} key=${puzzle.id} exercise=${exercise} title=${theme ? THEMES[theme] : "Puzzles"} onResult=${result} onNext=${next}
+    top=${html`<div class="run"><strong>${theme ? THEMES[theme] : "Puzzles"}</strong>
+      ${run > 1 && html`<span class="run-streak"><${Icon} name="flame" size=${18} />${run}</span>`}
+      <span class="run-rating" aria-label=${`Your puzzle rating is ${rating}`}>${rating}${change !== 0 && html`<span class=${change > 0 ? "up" : "down"}>${change > 0 ? "+" : "−"}${Math.abs(change)}</span>`}</span></div>`}
+    after=${(o) => html`<p>Rated ${puzzle.rating}. ${puzzle.themes.map((t) => THEMES[t]).filter(Boolean).join(", ")}.${o === "helped" ? " Your rating stays put because you used a hint." : ""}</p>`} />`;
+}
+
+// Rush
+
+const RUSH_SECONDS = 180;
+const STRIKES = 3;
+
+function Rush() {
+  const [round, setRound] = useState(0);
+  return html`<${RushRound} key=${round} again=${() => setRound(round + 1)} />`;
+}
+
+function RushRound({ again }) {
+  const used = useRef(new Set());
+  const take = (score) => {
+    const p = pickPuzzle({ rating: Math.min(2600, 500 + score * 55), avoid: used.current });
+    used.current.add(p.id);
+    return toExercise(p);
+  };
+  const [state, setState] = useState(() => ({ score: 0, strikes: 0, exercise: take(0) }));
+  const [left, setLeft] = useState(RUSH_SECONDS);
+  const [best, setBest] = useState(false);
+  const ends = useRef(Date.now() + RUSH_SECONDS * 1000);
+  const over = left <= 0 || state.strikes >= STRIKES;
+  useEffect(() => {
+    if (over) return setBest(recordRush(state.score));
+    const t = setInterval(() => setLeft(Math.max(0, (ends.current - Date.now()) / 1000)), 200);
+    return () => clearInterval(t);
+  }, [over]);
+  const result = (o) => setTimeout(() => setState((s) => {
+    if (s.strikes >= STRIKES) return s;
+    const score = s.score + (o === "solved" ? 1 : 0);
+    return { score, strikes: s.strikes + (o === "solved" ? 0 : 1), exercise: take(score) };
+  }), o === "solved" ? 350 : 700);
+
+  if (over) {
+    return html`<div class="page-body rush-over">
+      <span class="feature-figure">${state.score}</span>
+      <h1>${best ? "A new best!" : left <= 0 ? "Time's up" : "Three mistakes, that's it"}</h1>
+      <p>${best ? "That beats every rush before it." : puzzles.value.rush ? `Your best is ${puzzles.value.rush}.` : "The first few are the easiest, so take your time on them."}</p>
+      <div class="row"><button type="button" class="primary big" onClick=${again}>Go again</button><a class="button big" href="#/train">Done</a></div>
+    </div>`;
+  }
+  return html`<${RushBoard} key=${state.exercise.key} ...${state} left=${left} onResult=${result} />`;
+}
+
+function RushBoard({ exercise, score, strikes, left, onResult }) {
+  const solver = useSolver(exercise, { onResult, retry: false });
+  const side = SIDE[solver.color];
+  const s = Math.ceil(left);
+  return html`
+    <${Workspace} title="Puzzle rush" back="#/train"
+      top=${html`<div class="run"><strong>Solved ${score}</strong>
+        <span class="strikes" role="img" aria-label=${`${strikes} of ${STRIKES} mistakes`}>${Array.from({ length: STRIKES }, (_, i) => html`<span class=${i < strikes ? "struck" : ""}>✕</span>`)}</span>
+        <span class="clock running ${s <= 20 ? "low" : ""}">${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</span></div>`}
+      board=${html`<${Board} ...${solver.board} label="Puzzle" />`}>
+      <section class="coach ${solver.phase === "solved" ? "tone-best" : solver.phase === "wrong" ? "tone-mistake" : ""}">
+        <h2><${SideMark} color=${solver.color} />${solver.phase === "wrong" ? "Missed it" : solver.phase === "solved" ? "Yes!" : `${side} to move`}</h2>
+      </section>
+    <//>`;
+}
+
+// Sets: your own mistakes, and the patterns
+
+function SetRun({ set, title, judge, prompt, after, record }) {
+  const [index, setIndex] = useState(0);
+  const exercise = useMemo(() => set(index), [index]);
+  if (!exercise) {
+    return html`<div class="page-body blank"><h1>That's the set done</h1><p>Anything you missed will be waiting next time.</p><a class="button primary big" href="#/train">Back to training</a></div>`;
+  }
+  return html`<${Exercise} key=${exercise.key} exercise=${exercise} title=${title} judge=${judge?.(exercise)} prompt=${exercise.prompt}
+    onResult=${(o) => recordPractice(exercise.key, o === "solved")} onNext=${() => setIndex(index + 1)} nextLabel=${index + 1 < set.size ? "Next" : "Finish"}
+    top=${html`<div class="run"><strong>${title}</strong><span class="run-rating">${index + 1} of ${set.size}</span></div>`}
+    after=${() => after?.(exercise)} />`;
+}
+
+const asSet = (list, build) => Object.assign((i) => (list[i] ? build(list[i]) : null), { size: list.length });
+
+function Patterns({ from }) {
+  const set = useMemo(() => asSet(LESSONS.slice(from), (l) => ({ key: `lesson:${l.id}`, fen: l.fen, line: [l.answer], why: l.why, prompt: l.goal })), []);
+  return html`<${SetRun} set=${set} title="Patterns" />`;
+}
+
+function Mistakes({ gameId }) {
+  const engine = useRef(null);
+  useEffect(() => () => engine.current?.terminate(), []);
+  // Fixed when the session starts, so solving one doesn't reshuffle the rest.
+  const set = useMemo(() => {
+    const list = gameId ? mistakes.peek().filter((m) => m.game.id === gameId) : (dueMistakes.peek().length ? dueMistakes : mistakes).peek().slice(0, 20);
+    return asSet(list, mistakeExercise);
+  }, []);
+  const judge = (exercise) => async (node) => {
+    if (node.uci === exercise.played) return { ok: false, text: "That's the move from the game. Look for something better." };
     try {
       engine.current ??= new Engine();
       const r = await engine.current.search({ fen: node.fen, depth: 16 }).result;
-      if (!r) return;
       const score = r.lines[0].score;
-      const loss = winPercentFor(puzzle.score, color) - winPercentFor(score, color);
-      const keepsMate = !matesFor(puzzle.score, color) || matesFor(score, color);
-      if (loss < 4 && keepsMate) finish("solved", { node, text: `That works too (${formatScore(score)}). The engine's first choice was ${lineText(puzzle.fen, [puzzle.answer])}.` });
-      else wrong(`${node.san} leaves it at ${formatScore(score)}. You can do better than that.`);
+      const loss = winPercentFor(exercise.score, node.color) - winPercentFor(score, node.color);
+      const keepsMate = !matesFor(exercise.score, node.color) || matesFor(score, node.color);
+      if (loss < 4 && keepsMate) return { ok: true, text: `That works too (${formatScore(score)}). The engine's first choice was ${lineText(exercise.fen, exercise.line)}.` };
+      return { ok: false, text: `${node.san} leaves it at ${formatScore(score)}. You can do better than that.` };
     } catch {
-      wrong("The engine couldn't check that move. Try the strongest move you see.");
+      return { ok: false, text: "The engine couldn't check that move. Try the strongest move you see." };
     }
   };
-
-  const retry = () => setState({ phase: "try" });
-  const next = () => {
-    clean.current = true;
-    setHinted(false);
-    setIndex(index + 1);
-    setState({ phase: "try" });
-  };
-  const show = () => {
-    clean.current = false;
-    finish("shown", { node: addMove(createRoot(puzzle.fen), uciToMove(puzzle.answer)), text: puzzle.why ?? "" });
-  };
-
-  const { phase, node, text } = state;
-  const done = phase === "solved" || phase === "shown";
-  const headline = { try: `Find the best move for ${color === "w" ? "White" : "Black"}`, checking: "Checking that move", wrong: "Not that one", solved: "Solved", shown: "Here's the answer" }[phase];
-  return html`
-    <div class="workspace">
-      <div class="stage"><div class="stage-inner">
-        <${Board} key=${puzzle.key} fen=${node?.fen ?? puzzle.fen} orientation=${color} lastMove=${node?.uci ?? puzzle.previous} movable=${phase === "try" ? color : null}
-          onMove=${attempt} grade=${done ? "best" : phase === "wrong" ? "mistake" : null} arrows=${hinted && phase === "try" ? [{ uci: puzzle.answer.slice(0, 2).repeat(2), brush: "engine" }] : []} />
-      </div></div>
-      <aside class="panel">
-        <section class="coach ${phase === "wrong" ? "tone-mistake" : done ? "tone-best" : ""}" aria-live="polite">
-          <h1 class="as-h2">${headline}</h1>
-          ${phase === "try" && html`<p>${puzzle.goal ?? `In the game, ${puzzle.played} was played here. What was better?`}</p>`}
-          ${text && html`<p>${text}</p>`}
-          ${done && puzzle.pv.length > 1 && html`<p class="san">${lineText(puzzle.fen, puzzle.pv, 8)}</p>`}
-          <div class="row">
-            ${phase === "wrong" && html`<button type="button" class="primary" onClick=${retry}>Try again</button>`}
-            ${done && html`<button type="button" class="primary" onClick=${next}>${index + 1 < queue.length ? "Next position" : "Finish"}</button>`}
-            ${phase === "try" && !hinted && html`<button type="button" onClick=${() => ((clean.current = false), setHinted(true))}><${Icon} name="hint" size=${16} />Which piece?</button>`}
-            ${!done && phase !== "checking" && html`<button type="button" onClick=${show}>Show answer</button>`}
-          </div>
-        </section>
-        <p class="quiet">${puzzle.title}. Position ${index + 1} of ${queue.length}.
-          ${puzzle.gameId && html` <a href=${`#/review/${puzzle.gameId}`}>Open the game</a>`}</p>
-        <footer class="panel-footer"><button type="button" onClick=${onDone}><${Icon} name="close" size=${16} />Stop practicing</button></footer>
-      </aside>
-    </div>`;
+  return html`<${SetRun} set=${set} title="Your mistakes" judge=${judge}
+    after=${(e) => html`${e.pv.length > 1 && html`<p class="san">${lineText(e.fen, e.pv, 8)}</p>`}<p class="quiet">From ${e.source}. <a href=${`#/review/${e.gameId}`}>Open the game</a></p>`} />`;
 }

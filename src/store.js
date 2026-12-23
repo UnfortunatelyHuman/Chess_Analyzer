@@ -1,6 +1,7 @@
 // Everything that outlives a page view: settings, saved games, practice history.
-import { effect, signal } from "@preact/signals";
+import { batch, effect, signal } from "@preact/signals";
 import { parsePgn } from "./lib/pgn.js";
+import { nextRating } from "./lib/puzzles.js";
 
 const read = (key, fallback) => {
   try {
@@ -21,6 +22,22 @@ export function notify(message, action = null) {
   toastTimer = setTimeout(() => (toast.value = null), action ? 7000 : 3500);
 }
 
+const narrow = matchMedia("(max-width: 860px)");
+export const phone = signal(narrow.matches);
+narrow.addEventListener("change", (e) => (phone.value = e.matches));
+
+/** Set when the browser offers to install the app. */
+export const installPrompt = signal(null);
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt.value = e;
+});
+addEventListener("appinstalled", () => (installPrompt.value = null));
+export async function install() {
+  await installPrompt.value.prompt();
+  installPrompt.value = null;
+}
+
 // Settings
 const oldTheme = localStorage.getItem("chessAnalyzerTheme");
 const oldSettings = read("chessAnalyzerSettings", {});
@@ -33,6 +50,7 @@ export const DEFAULTS = {
   arrows: oldSettings.showArrows ?? true,
   coordinates: true,
   sound: true,
+  haptics: true,
   blindfold: false,
   usernames: { "chess.com": "", lichess: "" },
 };
@@ -45,7 +63,7 @@ const applyTheme = () => {
   const dark = theme === "dark" || (theme === "system" && prefersDark.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.board = board;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#1c242b" : "#e8ecee");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121938" : "#edf1fb");
 };
 prefersDark.addEventListener("change", applyTheme);
 effect(() => {
@@ -114,6 +132,16 @@ export function addGame(game, you = guessSide(game)) {
   return saved;
 }
 
+/** Save several games at once, oldest first, and return how many were new. */
+export function addGames(list) {
+  const before = games.value.length;
+  batch(() => list.forEach((g) => addGame(g, g.you ?? guessSide(g))));
+  return games.value.length - before;
+}
+
+/** Newest first, by when a game was played if we know, else when it was added. */
+export const byNewest = (list) => [...list].sort((a, b) => (b.playedAt ?? b.addedAt) - (a.playedAt ?? a.addedAt));
+
 export const getGame = (id) => games.value.find((g) => g.id === id);
 
 export function updateGame(id, changes) {
@@ -143,11 +171,68 @@ export function recordPractice(key, solved) {
   const streak = solved ? (practice.value[key]?.streak ?? 0) + 1 : 0;
   const due = solved ? Date.now() + GAPS[Math.min(streak, GAPS.length) - 1] * DAY : Date.now();
   practice.value = { ...practice.value, [key]: { streak, due } };
+  markActive();
+}
+
+// Puzzles: rating, what has been seen, best rush scores
+export const puzzles = signal({ rating: 1000, played: 0, solved: 0, seen: {}, history: [], rush: 0, ...read("ca.puzzles", {}) });
+effect(() => {
+  try {
+    localStorage.setItem("ca.puzzles", JSON.stringify(puzzles.value));
+  } catch {}
+});
+/** Outcome is "solved", "failed" or "helped". Hints and repeats leave the rating alone. */
+export function recordPuzzle(puzzle, outcome) {
+  const p = puzzles.value;
+  const solved = outcome === "solved";
+  const rating = outcome === "helped" || puzzle.id in p.seen ? p.rating : nextRating(p.rating, puzzle.rating, solved, p.played);
+  puzzles.value = {
+    ...p,
+    rating,
+    played: p.played + 1,
+    solved: p.solved + (solved ? 1 : 0),
+    seen: { ...p.seen, [puzzle.id]: solved ? 1 : 0 },
+    history: [...p.history, { at: Date.now(), value: rating }].slice(-200),
+  };
+  markActive();
+  return rating - p.rating;
+}
+
+/** Returns true when it beats the old best. */
+export function recordRush(score) {
+  markActive();
+  if (score <= puzzles.value.rush) return false;
+  puzzles.value = { ...puzzles.value, rush: score };
+  return true;
+}
+
+// Days on which something was reviewed, solved or played
+const dayKey = (t = Date.now()) => new Date(t).toLocaleDateString("sv");
+export const activity = signal(read("ca.activity", []));
+export function markActive() {
+  if (activity.value.at(-1) === dayKey()) return;
+  activity.value = [...activity.value, dayKey()].slice(-400);
+  try {
+    localStorage.setItem("ca.activity", JSON.stringify(activity.value));
+  } catch {}
+}
+/** Days in a row, counting today or, if nothing has happened yet today, up to yesterday. */
+export function streak() {
+  const days = new Set(activity.value);
+  const at = new Date();
+  at.setHours(12);
+  if (!days.has(dayKey(at))) at.setDate(at.getDate() - 1);
+  let n = 0;
+  while (days.has(dayKey(at))) {
+    n++;
+    at.setDate(at.getDate() - 1);
+  }
+  return n;
 }
 
 // Backup
 export const exportBackup = () =>
-  JSON.stringify({ app: "chess-analyzer", version: 1, games: games.value, practice: practice.value, settings: settings.value });
+  JSON.stringify({ app: "chess-analyzer", version: 1, games: games.value, practice: practice.value, puzzles: puzzles.value, settings: settings.value });
 
 export function importBackup(text) {
   const data = JSON.parse(text);
@@ -157,5 +242,6 @@ export function importBackup(text) {
   const fresh = valid.filter((g) => !have.has(g.id));
   games.value = [...fresh, ...games.value].sort((a, b) => b.addedAt - a.addedAt);
   practice.value = { ...data.practice, ...practice.value };
+  if (data.puzzles?.played > puzzles.value.played) puzzles.value = { ...puzzles.value, ...data.puzzles };
   return fresh.length;
 }

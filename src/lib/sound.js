@@ -39,7 +39,10 @@ const SOUNDS = {
   end: [{ freq: 392, gain: 0.12, length: 0.25 }, { freq: 294, gain: 0.12, length: 0.4, at: 0.16 }],
 };
 
+const BUZZ = { move: 8, capture: 18, check: [10, 40, 14], right: [12, 50, 12], wrong: 45, end: [20, 60, 20] };
+
 export function play(name) {
+  if (settings.value.haptics) navigator.vibrate?.(BUZZ[name]);
   if (!settings.value.sound) return;
   try {
     audio ??= new AudioContext();

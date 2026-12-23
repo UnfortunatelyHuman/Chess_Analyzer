@@ -49,10 +49,32 @@ async function fromLichess(username, max) {
   });
 }
 
+/** The game id and site behind a shared link, or null. */
+export function parseLink(text) {
+  const lichess = text.match(/lichess\.org\/(?:game\/export\/|embed\/game\/)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?=$|[\s/?#)])/);
+  if (lichess && !/lichess\.org\/(training|analysis|practice|learn|account)/.test(text)) return { site: "lichess", id: lichess[1] };
+  const chesscom = text.match(/chess\.com\/(?:\w{2}\/)?(?:analysis\/)?(?:game\/)?(live|daily)\/(?:game\/)?([\w-]+)/) ?? text.match(/chess\.com\/(live|daily)\/game\/([\w-]+)/);
+  return chesscom ? { site: "chess.com", id: chesscom[2] } : null;
+}
+
+/** Fetch one game from a link. Chess.com has no lookup by link, so that needs the player's name. */
+export async function gameFromLink({ site, id }, username) {
+  if (site === "lichess") {
+    const res = await get(`https://lichess.org/game/export/${id}?clocks=true&evals=false`, { headers: { Accept: "application/x-chess-pgn" } }, site, id).catch((e) => {
+      throw /No Lichess player/.test(e.message) ? new Error("Lichess has no game at that link.") : e;
+    });
+    return parsePgn(await res.text());
+  }
+  if (!username) throw new Error("Chess.com games can't be opened from a link alone. Enter your username on the Chess.com tab, then share the link again.");
+  const found = (await recentGames(site, username, 200)).find((g) => g.site.endsWith(`/${id}`));
+  if (!found) throw new Error(`That game isn't among ${username}'s recent Chess.com games. Download its PGN on Chess.com and paste it here.`);
+  return found;
+}
+
 export async function recentGames(site, username, max = 30) {
   const name = username.trim();
   if (!name) throw new Error("Enter a username first.");
   const list = await (site === "lichess" ? fromLichess : fromChessCom)(name, max);
   if (!list.length) throw new Error(`${name} has no recent standard games on ${SITES[site]}.`);
-  return list.map((g) => ({ ...g, you: g.white.toLowerCase() === name.toLowerCase() ? "w" : "b" }));
+  return list.slice(0, max).map((g) => ({ ...g, you: g.white.toLowerCase() === name.toLowerCase() ? "w" : "b" }));
 }

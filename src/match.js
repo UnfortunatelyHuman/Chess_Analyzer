@@ -5,18 +5,18 @@ import { Engine } from "./lib/engine.js";
 import { addMove, createRoot, gameEnd, pathTo, START_FEN, turnOf, uciToMove } from "./lib/tree.js";
 import { other, winPercentFor } from "./lib/score.js";
 import { play, playMove } from "./lib/sound.js";
-import { addGame, notify } from "./store.js";
+import { addGame, markActive, notify } from "./store.js";
 
 // The first three pick from several moves so that they err the way people do;
 // the rest use Stockfish's own strength limit.
 export const LEVELS = [
-  { name: "Beginner", about: "Misses a lot, and often hangs pieces", depth: 3, spread: 16 },
-  { name: "Casual", about: "Sees simple threats, slips regularly", depth: 5, spread: 8 },
-  { name: "Improver", about: "Punishes hanging pieces", depth: 7, spread: 3.5 },
-  { name: "Club player", about: "Stockfish limited to 1500", elo: 1500, movetime: 250 },
-  { name: "Strong club player", about: "Stockfish limited to 1900", elo: 1900, movetime: 350 },
-  { name: "Expert", about: "Stockfish limited to 2300", elo: 2300, movetime: 500 },
-  { name: "Full strength", about: "Stockfish with no limit", movetime: 900 },
+  { name: "Beginner", piece: "pawn", about: "Misses a lot and often leaves pieces hanging", depth: 3, spread: 16 },
+  { name: "Casual", piece: "pawn", about: "Sees simple threats, slips regularly", depth: 5, spread: 8 },
+  { name: "Improver", piece: "knight", about: "Takes whatever you leave hanging", depth: 7, spread: 3.5 },
+  { name: "Club player", piece: "bishop", about: "Stockfish held to 1500", elo: 1500, movetime: 250 },
+  { name: "Strong club player", piece: "rook", about: "Stockfish held to 1900", elo: 1900, movetime: 350 },
+  { name: "Expert", piece: "queen", about: "Stockfish held to 2300", elo: 2300, movetime: 500 },
+  { name: "Full strength", piece: "king", about: "Stockfish with no limits", movetime: 900 },
 ];
 
 export const TIMES = [
@@ -48,6 +48,18 @@ export const clocks = signal(null); // seconds left, { w, b }
 export const thinking = signal(false);
 export const hint = signal(null);
 
+/** Finished games against each level: { [level]: [won, drawn, lost] } */
+const RECORD = "ca.record";
+export const record = signal(JSON.parse(localStorage.getItem(RECORD) ?? "{}"));
+function count({ result }) {
+  const { level, you } = match.value;
+  const i = result === "1/2-1/2" ? 1 : (result === "1-0") === (you === "w") ? 0 : 2;
+  const now = [...(record.value[level] ?? [0, 0, 0])];
+  now[i]++;
+  record.value = { ...record.value, [level]: now };
+  localStorage.setItem(RECORD, JSON.stringify(record.value));
+}
+
 let engine = null;
 let search = null;
 let ticker = null;
@@ -76,6 +88,12 @@ export function begin({ you, level, time, fen = START_FEN }) {
     clocks.value = t.base ? { w: t.base, b: t.base } : null;
   });
   after();
+}
+
+/** The same opponent again, with the colours swapped. */
+export function rematch() {
+  const { root, you, level, time } = match.value;
+  begin({ you: other(you), level, time: time.id, fen: root.fen });
 }
 
 export function quit() {
@@ -227,17 +245,14 @@ export function takeBack() {
   let n = node.value;
   do n = n.parent;
   while (n && turnOf(n.fen) !== you);
-  if (!n) return;
+  if (!n || outcome.value) return;
   halt();
   stopClock();
   n.children = [];
-  batch(() => {
-    node.value = n;
-    outcome.value = null;
-  });
+  node.value = n;
   after();
 }
-export const canTakeBack = () => line().slice(0, -1).some((n) => turnOf(n.fen) === match.value.you);
+export const canTakeBack = () => !outcome.value && line().slice(0, -1).some((n) => turnOf(n.fen) === match.value.you);
 
 export const resign = () => finish({ result: match.value.you === "w" ? "0-1" : "1-0", reason: "resignation" });
 
@@ -245,6 +260,8 @@ function finish(end) {
   halt();
   stopClock();
   outcome.value = end;
+  count(end);
+  markActive();
   save();
   play("end");
 }

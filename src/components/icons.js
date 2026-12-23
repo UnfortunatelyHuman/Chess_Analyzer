@@ -1,6 +1,19 @@
 import { html } from "htm/preact";
 
 const PATHS = {
+  home: "M4 11 12 4l8 7M6 9.500V20h12V9.500",
+  insights: "M5 20v-7M12 20V4M19 20v-11",
+  chevron: "M15 5l-7 7 7 7",
+  more: "M12 5.500v.01M12 12v.01M12 18.500v.01",
+  search: "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM20 20l-4.700-4.700",
+  refresh: "M20 5v5h-5M4 19v-5h5M19 10a7.500 7.500 0 0 0-13.500-2.500M5 14a7.500 7.500 0 0 0 13.500 2.500",
+  edit: "M4 20l1-4L16 5l3 3L8 19zM13.500 7.500l3 3",
+  install: "M7 3h10v18H7zM12 8v6M9.500 11.500 12 14l2.500-2.500",
+  flame: "M12 3c1 4 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.200-4 2.500-5 0 2 .8 2.800 1.600 3C10.200 9 10.500 6 12 3z",
+  check: "M5 12.500 10 17.500 19 7",
+  move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+  share: "M12 15V4M8 7.500 12 3.500l4 4M6 12v8h12v-8",
+  plus: "M12 5v14M5 12h14",
   games: "M4 5h16M4 10h16M4 15h10M4 20h7",
   board: "M4 4h16v16H4zM12 4v16M4 12h16",
   play: "M7 5.5v13l11-6.5z",
@@ -23,7 +36,7 @@ const PATHS = {
 };
 
 export const Icon = ({ name, size = 20 }) => html`
-  <svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+  <svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=${name === "more" ? 3.2 : 1.8}
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
 
 export const IconButton = ({ icon, label, ...props }) => html`
