@@ -1,42 +1,57 @@
-const CACHE_NAME = "chess-analyzer-v10.4";
-const ASSETS_TO_CACHE = [
-  "./",
-  "./index.html",
-  "./styles/style.css",
-  "./scripts/main.js",
-  "./scripts/engine.js",
-  "./scripts/ui.js",
-  "./favicon.svg",
-  "./manifest.json",
-];
+// Keeps the app usable offline. The network wins whenever it is available, so a
+// new release shows up on the next load; the cache is only a fallback. Large
+// files under vendor/ and data/ are served from cache and refreshed behind it.
+const CACHE = "chess-analyzer-2";
 
-// Install: pre-cache core assets
+const FILES = `
+./ favicon.svg manifest.json styles/app.css data/openings.json
+src/main.js src/app.js src/store.js src/session.js src/match.js
+src/lib/analysis.js src/lib/coach.js src/lib/engine.js src/lib/lessons.js src/lib/openings.js
+src/lib/pgn.js src/lib/score.js src/lib/sound.js src/lib/sources.js src/lib/tree.js
+src/components/board.js src/components/icons.js src/components/mini-board.js src/components/moves.js src/components/parts.js
+src/views/games.js src/views/play.js src/views/review.js src/views/settings.js src/views/train.js
+vendor/preact.js vendor/preact-hooks.js vendor/htm.js vendor/htm-preact.js vendor/signals.js vendor/signals-core.js
+vendor/chess.js vendor/chessground.js vendor/chessground.base.css vendor/chessground.cburnett.css
+vendor/stockfish.js vendor/stockfish.wasm
+vendor/fonts/hanken-grotesk.woff2 vendor/fonts/hanken-grotesk-ext.woff2 vendor/fonts/familjen-grotesk.woff2
+`.trim().split(/\s+/);
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE)),
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: "no-cache" })))));
   self.skipWaiting();
 });
 
-// Activate: clean up old caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)),
-        ),
-      ),
+    (async () => {
+      const old = (await caches.keys()).filter((k) => k.startsWith("chess-analyzer-") && k !== CACHE);
+      await Promise.all(old.map((k) => caches.delete(k)));
+      await self.clients.claim();
+      // The first version served itself from cache forever; reload pages still showing it.
+      if (old.some((k) => k.startsWith("chess-analyzer-v"))) {
+        for (const client of await self.clients.matchAll({ type: "window" })) client.navigate(client.url).catch(() => {});
+      }
+    })(),
   );
-  self.clients.claim();
 });
 
-// Fetch: serve from cache first, fall back to network
 self.addEventListener("fetch", (event) => {
-  event.respondWith(
-    caches
-      .match(event.request)
-      .then((cached) => cached || fetch(event.request)),
-  );
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== location.origin) return;
+
+  const refresh = async () => {
+    const res = await fetch(request);
+    if (res.ok) (await caches.open(CACHE)).put(request, res.clone());
+    return res;
+  };
+  const cached = () => caches.match(request, { ignoreSearch: true });
+
+  if (/\/(vendor|data)\//.test(url.pathname)) {
+    const update = refresh();
+    event.waitUntil(update.catch(() => {}));
+    event.respondWith(cached().then((hit) => hit ?? update));
+  } else {
+    event.respondWith(refresh().catch(async () => (await cached()) ?? Response.error()));
+  }
 });
