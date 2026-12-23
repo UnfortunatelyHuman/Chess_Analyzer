@@ -1,19 +1,11 @@
 {
   "name": "Chess Analyzer",
-  "short_name": "ChessCoach",
-  "description": "A web-based chess coaching app powered by Stockfish.",
-  "start_url": "./index.html",
+  "short_name": "Chess Analyzer",
+  "description": "Review your chess games, see where they turned, and practice the moves you missed.",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#1a1a2e",
-  "theme_color": "#1a1a2e",
-  "orientation": "portrait",
-  "icons": [
-    {
-      "src": "favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
-  ]
+  "background_color": "#1c242b",
+  "theme_color": "#1c242b",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }
