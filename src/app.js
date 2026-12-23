@@ -2,51 +2,69 @@ import { html } from "htm/preact";
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { Icon } from "./components/icons.js";
+import { focused } from "./components/workspace.js";
+import { Home } from "./views/home.js";
 import { Games } from "./views/games.js";
 import { Review } from "./views/review.js";
 import { Play } from "./views/play.js";
 import { Train } from "./views/train.js";
+import { Insights } from "./views/insights.js";
+import { Editor } from "./views/editor.js";
 import { Settings } from "./views/settings.js";
 import { settings, toast } from "./store.js";
 
-const route = signal(location.hash.slice(2) || "games");
-addEventListener("hashchange", () => (route.value = location.hash.slice(2) || "games"));
+const read = () => location.hash.slice(2).split("/").map(decodeURIComponent);
+const route = signal(read());
+addEventListener("hashchange", () => (route.value = read()));
 
 const NAV = [
+  ["home", "Home"],
   ["games", "Games"],
-  ["board", "Board"],
-  ["play", "Play"],
   ["train", "Train"],
+  ["play", "Play"],
+  ["insights", "Insights"],
+  ["board", "Board"],
   ["settings", "Settings"],
 ];
+const TITLES = { review: "Review", editor: "Set up a position" };
+const PARENT = { review: "games", editor: "board" };
+
+function Page({ page, a, b }) {
+  switch (page) {
+    case "review": return html`<${Review} key=${a} id=${a} />`;
+    case "board": return html`<${Review} key="board" />`;
+    case "editor": return html`<${Editor} key=${a} fen=${a} />`;
+    case "games": return html`<${Games} />`;
+    case "play": return html`<${Play} key=${a} fen=${a} />`;
+    case "train": return html`<${Train} key=${`${a}/${b}`} mode=${a} param=${b} />`;
+    case "insights": return html`<${Insights} />`;
+    case "settings": return html`<${Settings} />`;
+    default: return html`<${Home} />`;
+  }
+}
 
 export function App() {
   settings.value;
-  const [page, param] = route.value.split("/");
+  const [name, a, b] = route.value;
+  const page = name || "home";
   useEffect(() => {
-    const name = NAV.find(([id]) => id === page)?.[1] ?? "Review";
-    document.title = `${name} | Chess Analyzer`;
+    document.title = `${NAV.find(([id]) => id === page)?.[1] ?? TITLES[page] ?? "Home"} | Chess Analyzer`;
     document.querySelector(".page")?.scrollTo(0, 0);
-  }, [page, param]);
-  const section = page === "review" ? "games" : page;
+  }, [page, a, b]);
+  const section = PARENT[page] ?? page;
   return html`
-    <nav class="nav" aria-label="Main">
-      <a class="logo" href="#/games" aria-label="Chess Analyzer home"><span class="logo-mark"></span></a>
-      ${NAV.map(([id, label]) => html`
-        <a href=${`#/${id}`} class="nav-link nav-${id}" aria-current=${section === id ? "page" : null}><${Icon} name=${id} size=${22} /><span>${label}</span></a>`)}
-    </nav>
-    <main class="page page-${page}">
-      ${page === "review" ? html`<${Review} key=${param} id=${param} />`
-        : page === "board" ? html`<${Review} key="board" />`
-        : page === "play" ? html`<${Play} />`
-        : page === "train" ? html`<${Train} key=${param} param=${param} />`
-        : page === "settings" ? html`<${Settings} />`
-        : html`<${Games} />`}
-    </main>
-    <div class="toast-area" role="status">
-      ${toast.value && html`
-        <div class="toast">${toast.value.message}
-          ${toast.value.action && html`<button type="button" onClick=${() => (toast.value.action.run(), (toast.value = null))}>${toast.value.action.label}</button>`}
-        </div>`}
+    <div class="app ${focused.value ? "is-focused" : ""}">
+      <nav class="nav" aria-label="Main">
+        <a class="logo" href="#/home" aria-label="Chess Analyzer home"><span class="logo-mark"></span></a>
+        ${NAV.map(([id, label]) => html`
+          <a href=${`#/${id}`} class="nav-link nav-${id}" aria-current=${section === id ? "page" : null}><${Icon} name=${id} size=${23} /><span>${label}</span></a>`)}
+      </nav>
+      <main class="page"><${Page} page=${page} a=${a} b=${b} /></main>
+      <div class="toast-area" role="status">
+        ${toast.value && html`
+          <div class="toast">${toast.value.message}
+            ${toast.value.action && html`<button type="button" onClick=${() => (toast.value.action.run(), (toast.value = null))}>${toast.value.action.label}</button>`}
+          </div>`}
+      </div>
     </div>`;
 }

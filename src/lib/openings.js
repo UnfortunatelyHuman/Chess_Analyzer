@@ -8,6 +8,7 @@ export async function loadOpenings() {
   return book;
 }
 
+export const openingsLoaded = () => book !== null;
 export const setOpenings = (data) => (book = data);
 
 /** { eco, name } for a known opening position. */

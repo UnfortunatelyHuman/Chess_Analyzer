@@ -80,3 +80,20 @@ export function MoveList({ nodes, current, onSelect, gradeOf, onDelete, result, 
       ${result && result !== "*" && cells.length > 0 && html`<p class="moves-result">${result.replace("1/2-1/2", "½–½").replace("-", "–")}</p>`}
     </div>`;
 }
+
+/** The moves on one line that slides along with the game. */
+export function MoveStrip({ nodes, current, onSelect }) {
+  const box = useRef(null);
+  useEffect(() => {
+    const active = box.current.querySelector(".active");
+    const left = active ? active.offsetLeft - box.current.clientWidth / 2 + active.offsetWidth / 2 : 0;
+    box.current.scrollTo({ left, behavior: "smooth" });
+  }, [current]);
+  return html`
+    <div class="move-strip" ref=${box} aria-label="Moves">
+      ${nodes.length < 2 && html`<span class="quiet">The moves appear here.</span>`}
+      ${nodes.slice(1).map((n, i) => html`
+        ${(n.color === "w" || i === 0) && html`<span class="num">${moveNumberOf(n.parent.fen)}${n.color === "w" ? "." : "…"}</span>`}
+        <${Move} key=${n.id} node=${n} current=${current} onSelect=${onSelect} />`)}
+    </div>`;
+}

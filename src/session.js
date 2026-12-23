@@ -8,7 +8,8 @@ import { buildTree } from "./lib/pgn.js";
 import { openingOf } from "./lib/openings.js";
 import { playMove } from "./lib/sound.js";
 import { Chess } from "chess.js";
-import { getGame, openingsReady, settings, updateGame } from "./store.js";
+import { getGame, markActive, openingsReady, settings, updateGame } from "./store.js";
+import { digest } from "./lib/insights.js";
 
 export const game = signal(null); // null while exploring a loose position
 export const node = signal(createRoot());
@@ -112,6 +113,14 @@ function useEvals(list, depth) {
   });
 }
 
+/** Add what the library, insights and training need to a finished set of evaluations. */
+export function finishAnalysis(saved, { depth, evals: list }) {
+  const nodes = mainLine(buildTree(saved));
+  const { accuracy } = summarise(nodes, list, gradeGame(nodes, list));
+  // Without the opening names a digest would miss book moves, so leave it for later.
+  return { depth, evals: list, accuracy, ...(openingsReady.value ? { digest: digest(saved, list) } : {}) };
+}
+
 // Reports
 
 export function runReport() {
@@ -141,8 +150,8 @@ export function runReport() {
       const analysis = { depth, evals: list };
       batch(() => {
         useEvals(list, depth);
-        const all = summarise(nodes, list, gradeGame(nodes, list));
-        updateGame(current.id, { analysis: { ...analysis, accuracy: all.accuracy } });
+        updateGame(current.id, { analysis: finishAnalysis(current, analysis) });
+        markActive();
         progress.value = null;
       });
     })

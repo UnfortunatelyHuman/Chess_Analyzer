@@ -1,11 +1,64 @@
 {
   "name": "Chess Analyzer",
-  "short_name": "Chess Analyzer",
-  "description": "Review your chess games, see where they turned, and practice the moves you missed.",
+  "short_name": "Chess",
+  "description": "Review your games, practice your mistakes, solve puzzles, and play the engine.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#1c242b",
-  "theme_color": "#1c242b",
-  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "orientation": "any",
+  "background_color": "#121938",
+  "theme_color": "#121938",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "Solve puzzles",
+      "url": "./#/train/puzzles"
+    },
+    {
+      "name": "Play the engine",
+      "url": "./#/play"
+    },
+    {
+      "name": "Your games",
+      "url": "./#/games"
+    }
+  ]
 }

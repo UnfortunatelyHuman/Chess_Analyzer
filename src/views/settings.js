@@ -1,5 +1,5 @@
 import { html } from "htm/preact";
-import { exportBackup, games, importBackup, notify, setSetting, settings } from "../store.js";
+import { exportBackup, games, importBackup, install, installPrompt, notify, setSetting, settings } from "../store.js";
 import { Segmented } from "../components/parts.js";
 
 const Toggle = ({ name, title, about }) => html`
@@ -29,7 +29,7 @@ async function restore(file) {
 
 export function Settings() {
   return html`
-    <div class="settings">
+    <div class="page-body settings">
       <h1>Settings</h1>
       <section><h2>Analysis</h2>
         <${Choice} name="depth" title="Report depth" about="Deeper is more reliable and takes longer. Existing reports keep the depth they were made with." options=${[[13, "Quick"], [16, "Standard"], [20, "Deep"]]} />
@@ -39,9 +39,10 @@ export function Settings() {
       </section>
       <section><h2>Board</h2>
         <${Choice} name="theme" title="Theme" options=${[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
-        <${Choice} name="board" title="Board color" options=${[["slate", "Slate"], ["green", "Green"], ["wood", "Wood"]]} />
+        <${Choice} name="board" title="Board color" options=${[["slate", "Blue"], ["green", "Green"], ["wood", "Wood"]]} />
         <${Toggle} name="coordinates" title="Coordinates" about="Label the ranks and files." />
         <${Toggle} name="sound" title="Sounds" about="Play a knock when pieces move." />
+        ${"vibrate" in navigator && html`<${Toggle} name="haptics" title="Vibration" about="A small buzz when pieces move, on phones." />`}
         <${Toggle} name="blindfold" title="Blindfold" about="Hide the pieces and play from memory." />
       </section>
       <section><h2>Your data</h2>
@@ -49,7 +50,9 @@ export function Settings() {
           <span class="row"><button type="button" onClick=${download}>Download</button>
             <label class="button">Restore<input type="file" accept=".json" class="visually-hidden" onChange=${(e) => (restore(e.target.files[0]), (e.target.value = ""))} /></label></span></div>
       </section>
-      <section><h2>Keyboard, on the analysis board</h2>
+      ${installPrompt.value && html`<section><h2>App</h2><div class="setting"><span><strong>Install</strong><small>Opens full screen from your home screen, and works offline.</small></span>
+        <button type="button" onClick=${install}>Install</button></div></section>`}
+      <section class="for-keys"><h2>Keyboard, on the analysis board</h2>
         <dl class="keys"><dt>← →</dt><dd>Previous and next move</dd><dt>↑ ↓</dt><dd>Start and end of the game</dd><dt>F</dt><dd>Flip the board</dd><dt>Right-click and drag</dt><dd>Draw an arrow</dd></dl>
       </section>
       <p class="quiet">Analysis by <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a>, board by <a href="https://github.com/lichess-org/chessground">Chessground</a>, both under the GPL. <a href="https://github.com/UnfortunatelyHuman/Chess_Analyzer">Source code</a></p>
