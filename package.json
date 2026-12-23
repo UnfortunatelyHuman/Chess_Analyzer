@@ -9,7 +9,7 @@
     "vendor": "node tools/vendor.js"
   },
   "devDependencies": {
-    "@fontsource-variable/familjen-grotesk": "5.3.1",
+    "@fontsource-variable/gabarito": "^5.3.1",
     "@fontsource-variable/hanken-grotesk": "5.3.1",
     "@lichess-org/chessground": "10.5.0",
     "@preact/signals": "2.12.0",

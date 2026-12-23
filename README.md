@@ -5,7 +5,7 @@ Review your chess games in the browser: see where a game turned, why, and what w
 - **Games**: link a Chess.com or Lichess username and fetch new games with one tap, open a Lichess link, or paste a PGN or FEN. Reviews run in the background.
 - **Review**: Stockfish scores every position, each move gets a grade and a plain-language note, and you can try your own lines or play on against the engine from any point.
 - **Train**: 3,487 rated puzzles by theme with your own puzzle rating, a three-minute rush, and your own mistakes brought back on a schedule.
-- **Play**: seven opponents, clocks, premoves, hints and take-backs, from the start, a set opening or endgame, or a position you set up.
+- **Play**: seven opponents with their own characters, clocks, premoves, hints and take-backs, from the start, a set opening or endgame, or a position you set up.
 - **Insights**: where you lose points across all your games, by phase, cause, color, opening and clock.
 
 It installs to a phone's home screen, works offline, and accepts games shared from other apps.
@@ -31,6 +31,7 @@ npm run vendor # refresh vendor/ and data/ after changing a dependency version
 | `src/lib/` | Logic with no UI: game tree, PGN, engine protocol, grading, coach |
 | `src/session.js` | The game open on the analysis board |
 | `src/match.js` | A game against the engine |
+| `src/lib/shapes.js`, `src/lib/cast.js` | The drawn pieces, and the characters made from them. Run `node tools/pieces.js` after changing a shape |
 | `src/queue.js` | Reviews games one after another in the background |
 | `src/import.js` | Every way a game gets in |
 | `src/store.js` | Settings, saved games and practice history (`localStorage`) |

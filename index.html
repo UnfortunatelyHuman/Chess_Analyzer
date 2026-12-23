@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chess Analyzer</title>
     <meta name="description" content="Review your chess games with Stockfish, see where they turned, practice the moves you missed, and solve puzzles at your level." />
-    <meta name="theme-color" content="#121938" />
+    <meta name="theme-color" content="#0e382c" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./assets/icon-192.png" />
     <link rel="manifest" href="./manifest.json" />
     <link rel="preload" href="./vendor/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./vendor/chessground.base.css" />
     <link rel="stylesheet" href="./vendor/chessground.cburnett.css" />
+    <link rel="stylesheet" href="./styles/pieces.css" />
     <link rel="stylesheet" href="./styles/app.css" />
     <script>
       // Set the theme before first paint.
@@ -21,6 +22,7 @@
         const t = s.theme || (old === "ivory" ? "light" : old ? "dark" : "system");
         const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.dataset.pieces = s.pieces || "club";
       } catch {
         document.documentElement.dataset.theme = "dark";
       }

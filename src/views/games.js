@@ -149,6 +149,7 @@ export function Games() {
     </div>`;
 }
 
+const count = (n) => `${n} ${n === 1 ? "move" : "moves"}`;
 const RESULTS = { "1-0": "1–0", "0-1": "0–1", "1/2-1/2": "½–½" };
 const day = (g) => (g.playedAt ? new Date(g.playedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : g.date?.replace(/\.\?\?/g, "").replaceAll(".", "-") || "");
 
@@ -164,7 +165,7 @@ export function GameRow({ game: g, onDelete }) {
         <span class="outcome ${outcome[0]}">${outcome[1]}</span>
         <span class="game-who">
           <span class="game-name">${g.you ? html`<span class="player-side ${g.you}" title=${g.you === "w" ? "You had White" : "You had Black"}></span>${g.you === "w" ? g.black : g.white}` : `${g.white} against ${g.black}`}${elo && html` <small>${elo}</small>`}</span>
-          <small>${[day(g), g.speed, `${Math.ceil(g.moves.length / 2)} moves`].filter(Boolean).join(", ")}</small>
+          <small>${[day(g), g.speed, count(Math.ceil(g.moves.length / 2))].filter(Boolean).join(", ")}</small>
         </span>
         <span class="game-acc">${accuracy != null && accuracy !== false ? html`${Math.round(accuracy)}%<small>accuracy</small>`
           : queue.value[0] === g.id ? html`<small>Reviewing</small>` : needsReview(g) ? html`<small class="todo">Review</small>` : ""}</span>

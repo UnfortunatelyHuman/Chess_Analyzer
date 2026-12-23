@@ -151,7 +151,7 @@ export function runReport() {
       batch(() => {
         useEvals(list, depth);
         updateGame(current.id, { analysis: finishAnalysis(current, analysis) });
-        markActive();
+        markActive("review");
         progress.value = null;
       });
     })

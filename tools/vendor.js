@@ -19,7 +19,7 @@ const files = {
   "@lichess-org/chessground/assets/chessground.cburnett.css": "vendor/chessground.cburnett.css",
   "stockfish/bin/stockfish-19-lite-single.js": "vendor/stockfish.js",
   "stockfish/bin/stockfish-19-lite-single.wasm": "vendor/stockfish.wasm",
-  "@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2": "vendor/fonts/familjen-grotesk.woff2",
+  "@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2": "vendor/fonts/gabarito.woff2",
   "@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2": "vendor/fonts/hanken-grotesk.woff2",
   "@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-ext-wght-normal.woff2": "vendor/fonts/hanken-grotesk-ext.woff2",
   "@lichess-org/chessground/LICENSE": "vendor/licenses/chessground.txt",
@@ -27,7 +27,7 @@ const files = {
   "chess.js/LICENSE": "vendor/licenses/chess.js.txt",
   "preact/LICENSE": "vendor/licenses/preact.txt",
   "htm/LICENSE": "vendor/licenses/htm.txt",
-  "@fontsource-variable/familjen-grotesk/LICENSE": "vendor/licenses/familjen-grotesk.txt",
+  "@fontsource-variable/gabarito/LICENSE": "vendor/licenses/gabarito.txt",
   "@fontsource-variable/hanken-grotesk/LICENSE": "vendor/licenses/hanken-grotesk.txt",
 };
 
