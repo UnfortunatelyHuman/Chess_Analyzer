@@ -3,6 +3,7 @@ import { computed } from "@preact/signals";
 import { useState } from "preact/hooks";
 import { games, openingsReady, puzzles } from "../store.js";
 import { insights } from "../lib/insights.js";
+import { Says } from "../components/character.js";
 import { enqueue, needsReview, batch as reviewing } from "../queue.js";
 
 const data = computed(() => (openingsReady.value, insights(games.value)));
@@ -26,7 +27,7 @@ export function Insights() {
   if (d.games < 3) {
     return html`
       <div class="page-body blank"><h1>Insights</h1>
-        <p>Once three of your games are reviewed, this page shows where you lose points, which openings suit you, and what to practice.${d.games ? ` You have ${d.games} so far.` : ""}</p>
+        <${Says} big mood="thinking"><strong>I need three of your games first.</strong><p>Then I can tell you where you lose points, which openings suit you, and what to practice.${d.games ? ` You have ${d.games} so far.` : ""}</p><//>
         ${reviewing.value ? html`<p><strong>Reviewing game ${reviewing.value.done + 1} of ${reviewing.value.total}.</strong> This fills in by itself.</p>`
           : todo.length ? html`<button type="button" class="primary big" onClick=${() => enqueue(todo.map((g) => g.id))}>Review ${todo.length} ${todo.length === 1 ? "game" : "games"}</button>`
           : html`<a class="button primary big" href="#/games">Add your games</a>`}
@@ -45,11 +46,11 @@ export function Insights() {
       <p class="quiet">From ${d.games} reviewed games.${todo.length && !reviewing.value ? html` <button type="button" class="link" onClick=${() => enqueue(todo.map((g) => g.id))}>Review ${todo.length} more</button>` : ""}</p>
 
       ${top && html`
-        <section class="advice">
-          <h2>${KINDS[top[0]][0]} costs you the most</h2>
+        <${Says} big mood="thinking">
+          <strong class="bubble-title">${KINDS[top[0]][0]} costs you the most</strong>
           <p>It's behind ${top[1]} of your ${serious} mistakes and blunders. ${KINDS[top[0]][1]}</p>
-          <div class="row"><a class="button primary" href=${`#/train/puzzles/${KINDS[top[0]][2]}`}>Practice ${KINDS[top[0]][3].toLowerCase()}</a><a class="button" href="#/train/mistakes">Replay your mistakes</a></div>
-        </section>`}
+          <div class="row"><a class="button primary" href=${`#/train/puzzles/${KINDS[top[0]][2]}`}>Practice ${KINDS[top[0]][3].toLowerCase()}</a><a class="link" href="#/train/mistakes">Replay your mistakes</a></div>
+        <//>`}
 
       <section><h2>Accuracy, game by game</h2><${Trend} points=${d.trend} /></section>
 

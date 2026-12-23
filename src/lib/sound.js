@@ -36,10 +36,12 @@ const SOUNDS = {
   check: [{ freq: 260, gain: 0.22, length: 0.07 }, { freq: 520, gain: 0.12, length: 0.16, at: 0.06 }],
   right: [{ freq: 440, gain: 0.12, length: 0.14 }, { freq: 660, gain: 0.12, length: 0.2, at: 0.1 }],
   wrong: [{ freq: 180, gain: 0.2, length: 0.2 }],
+  win: [{ freq: 523, gain: 0.12, length: 0.16 }, { freq: 659, gain: 0.12, length: 0.16, at: 0.11 }, { freq: 784, gain: 0.13, length: 0.2, at: 0.22 }, { freq: 1047, gain: 0.13, length: 0.5, at: 0.35 }],
+  lose: [{ freq: 330, gain: 0.12, length: 0.25 }, { freq: 262, gain: 0.12, length: 0.45, at: 0.18 }],
   end: [{ freq: 392, gain: 0.12, length: 0.25 }, { freq: 294, gain: 0.12, length: 0.4, at: 0.16 }],
 };
 
-const BUZZ = { move: 8, capture: 18, check: [10, 40, 14], right: [12, 50, 12], wrong: 45, end: [20, 60, 20] };
+const BUZZ = { move: 8, capture: 18, check: [10, 40, 14], right: [12, 50, 12], wrong: 45, end: [20, 60, 20], win: [15, 50, 15, 50, 60], lose: 60 };
 
 export function play(name) {
   if (settings.value.haptics) navigator.vibrate?.(BUZZ[name]);

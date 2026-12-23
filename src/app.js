@@ -11,7 +11,8 @@ import { Train } from "./views/train.js";
 import { Insights } from "./views/insights.js";
 import { Editor } from "./views/editor.js";
 import { Settings } from "./views/settings.js";
-import { settings, toast } from "./store.js";
+import { Confetti } from "./components/celebrate.js";
+import { celebrate, notify, settings, toast } from "./store.js";
 
 const read = () => location.hash.slice(2).split("/").map(decodeURIComponent);
 const route = signal(read());
@@ -51,6 +52,13 @@ export function App() {
     document.title = `${NAV.find(([id]) => id === page)?.[1] ?? TITLES[page] ?? "Home"} | Chess Analyzer`;
     document.querySelector(".page")?.scrollTo(0, 0);
   }, [page, a, b]);
+  const met = celebrate.value;
+  useEffect(() => {
+    if (!met) return;
+    notify("That's all three goals for today!");
+    const t = setTimeout(() => (celebrate.value = false), 2600);
+    return () => clearTimeout(t);
+  }, [met]);
   const section = PARENT[page] ?? page;
   return html`
     <div class="app ${focused.value ? "is-focused" : ""}">
@@ -60,6 +68,7 @@ export function App() {
           <a href=${`#/${id}`} class="nav-link nav-${id}" aria-current=${section === id ? "page" : null}><${Icon} name=${id} size=${23} /><span>${label}</span></a>`)}
       </nav>
       <main class="page"><${Page} page=${page} a=${a} b=${b} /></main>
+      ${celebrate.value && html`<${Confetti} count=${60} />`}
       <div class="toast-area" role="status">
         ${toast.value && html`
           <div class="toast">${toast.value.message}

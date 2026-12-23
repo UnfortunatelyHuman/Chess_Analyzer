@@ -9,6 +9,8 @@ import { toPgn } from "../lib/pgn.js";
 import { Board } from "../components/board.js";
 import { EvalBar, GradeMark, PlayerBar, River, Segmented } from "../components/parts.js";
 import { MoveList } from "../components/moves.js";
+import { Ring } from "../components/celebrate.js";
+import { Says } from "../components/character.js";
 import { Action, Workspace } from "../components/workspace.js";
 
 const KEYS = { ArrowLeft: s.back, ArrowRight: s.next, ArrowUp: s.first, Home: s.first, ArrowDown: s.last, End: s.last, f: s.flip };
@@ -79,23 +81,23 @@ export function Review({ id }) {
     current=${Math.min(at, game.moves.length)} onSelect=${(n) => s.goTo(n, { sound: false })} />`;
   const list = html`<${MoveList} nodes=${nodes} current=${node} onSelect=${s.goTo} gradeOf=${s.gradeOf} onDelete=${s.deleteVariation}
     result=${game?.result} revision=${s.revision.value} />`;
-  const tabs = narrow
-    ? [["coach", "Coach"], ["moves", "Moves"], ["engine", "Engine"], ...(game ? [["report", "Report"]] : [])]
-    : game ? [["moves", "Moves"], ["report", "Report"]] : null;
+  const tabs = game ? [["moves", "Moves"], ["report", "Report"]] : null;
+  // On a phone each view has a button; pressing it again returns to the coach.
+  const view = (id, icon, label) => html`<${Action} icon=${icon} label=${label} aria-pressed=${tab === id} onClick=${() => setTab(tab === id ? "coach" : id)} />`;
 
   return html`
     <${Workspace} title=${game ? `${game.white} against ${game.black}` : "Analysis board"} back=${game ? "#/games" : "#/home"} menu=${menuFor(game, node)}
-      top=${side(orientation === "w" ? "b" : "w")} wide=${Boolean(game)} scrollKey=${tab === "coach" ? node.id : tab}
+      top=${side(orientation === "w" ? "b" : "w")} tall=${Boolean(game)} scrollKey=${tab === "coach" ? node.id : tab}
       bar=${evalBar && html`<${EvalBar} score=${score} orientation=${orientation} />`}
       board=${html`<${Board} fen=${node.fen} orientation=${orientation} lastMove=${node.uci} movable="both" onMove=${s.playUci}
         arrows=${arrows} grade=${grade} label=${`Board after ${node.san ? `${moveLabel(node)} ${node.san}` : "the starting position"}`} />`}
       under=${html`${side(orientation)}${river}`}
       actions=${html`
-        <${Action} icon="first" label="Start" onClick=${s.first} disabled=${!node.parent} />
-        <${Action} icon="last" label="End" onClick=${s.last} disabled=${!node.children.length} />
+        ${narrow
+          ? html`${view("moves", "games", "Moves")}${view("engine", "engine", "Engine")}${game && view("report", "insights", "Report")}`
+          : html`<${Action} icon="first" label="Start" onClick=${s.first} disabled=${!node.parent} /><${Action} icon="last" label="End" onClick=${s.last} disabled=${!node.children.length} />`}
         <${Action} icon="back" label="Back" onClick=${s.back} disabled=${!node.parent} />
         <${Action} main icon="next" label="Next" onClick=${s.next} disabled=${!node.children.length} />`}>
-      ${narrow && html`<${Segmented} label="Panel" value=${tab} onChange=${setTab} options=${tabs} />`}
       ${(!narrow || tab === "coach") && html`<${Coach} node=${node} grade=${grade} />`}
       ${(narrow ? tab === "engine" : wide === "moves") && html`<${Lines} node=${node} live=${live} />`}
       ${!narrow && tabs && html`<${Segmented} label="Panel" value=${wide} onChange=${setTab} options=${tabs} />`}
@@ -141,47 +143,45 @@ function clocksAt(node) {
   return out;
 }
 
+const MOODS = { best: "happy", good: "happy", book: "idle", forced: "idle", inaccuracy: "thinking", mistake: "sad", blunder: "shocked" };
+
 function Coach({ node, grade }) {
   if (s.engineError.value) {
-    return html`<section class="coach tone-blunder" aria-live="polite"><h2>The engine stopped</h2>
-      <p>${s.engineError.value} Reload if trying again doesn't help.</p>
-      <button type="button" onClick=${s.retryEngine}>Try again</button></section>`;
+    return html`<${Says} mood="sad"><strong>The engine stopped</strong><p>${s.engineError.value} Reload if trying again doesn't help.</p>
+      <button type="button" onClick=${s.retryEngine}>Try again</button><//>`;
   }
   const busy = s.progress.value;
   const opening = s.opening.value;
-  const named = opening && html`<p class="opening"><span>${opening.eco}</span> ${opening.name}</p>`;
+  const named = opening && html`<p class="quiet">${opening.name} (${opening.eco})</p>`;
   const working = busy && html`
     <div class="progress"><span style=${{ transform: `scaleX(${busy.done / busy.total})` }}></span></div>
-    <p class="quiet">Checked ${busy.done} of ${busy.total} positions <button type="button" class="link" onClick=${s.stopReport}>Stop</button></p>`;
+    <p class="quiet">Checked ${busy.done} of ${busy.total} positions. <button type="button" class="link" onClick=${s.stopReport}>Stop</button></p>`;
 
   if (!node.parent) {
     const game = s.game.value;
     const sum = s.summary.value;
-    return html`<section class="coach" aria-live="polite">
-      <h2>${busy ? "Reading the game" : game ? "Ready to go through it" : "Analysis board"}</h2>
-      ${working}
-      ${game && !busy && html`<p>${sum ? intro(sum) : "The report hasn't been run yet."}</p>`}
-      ${sum?.moments.length > 0 && html`<button type="button" class="primary" onClick=${() => s.goTo(s.line.value[sum.moments[0]])}>Go to the first one</button>`}
-      ${game && !busy && !sum && html`<button type="button" class="primary" onClick=${s.runReport}>Run the report</button>`}
-      ${!game && html`<p>Move the pieces for both sides, and the engine will judge each move as you go.</p>`}
-    </section>`;
+    if (!game) return html`<${Says} mood="happy"><strong>What are we looking at?</strong><p>Move the pieces for both sides and I'll judge each move as you go.</p><//>`;
+    if (busy) return html`<${Says} mood="thinking"><strong>Let me read through this one…</strong>${working}<//>`;
+    if (!sum) return html`<${Says}><strong>I haven't gone through this game yet.</strong><button type="button" class="primary" onClick=${s.runReport}>Review it</button><//>`;
+    return html`<${Says} mood="happy">
+      <div class="scores">${["w", "b"].map((c) => html`<${Ring} value=${sum.accuracy[c]} label=${game.you === c ? "You" : c === "w" ? game.white : game.black} size=${64} />`)}</div>
+      <p>${sum.moments.length ? `I found ${sum.moments.length === 1 ? "one moment" : `${sum.moments.length} moments`} worth a closer look.` : "Clean game. Neither side made a serious error."}</p>
+      ${sum.moments.length > 0 && html`<button type="button" class="primary" onClick=${() => s.goTo(s.line.value[sum.moments[0]])}>Show me</button>`}<//>`;
   }
 
   const before = s.evalOf(node.parent);
   const after = s.evalOf(node);
   if (!grade || !before || !after) {
     const end = gameEnd(node.fen, pathTo(node).map((n) => n.fen));
-    return html`<section class="coach" aria-live="polite">
-      <h2>${moveLabel(node)} ${node.san}</h2>${named}
-      <p class="quiet">${end ? `The game is over by ${end.reason}.` : s.engineOn.value ? "Looking at this move…" : "Turn the engine on to have this move judged."}</p>${working}
-    </section>`;
+    return html`<${Says} mood=${end ? "idle" : "thinking"}><strong>${moveLabel(node)} ${node.san}</strong>
+      <p>${end ? `The game is over by ${end.reason}.` : s.engineOn.value ? "Let me think about this one…" : "Turn the engine on and I'll judge this move."}</p>${named}${working}<//>`;
   }
   const note = explain({ node, before, after, grade, you: s.game.value?.you ?? null, opening });
   const moments = s.summary.value?.moments ?? [];
   const nextMoment = node.main && moments.find((i) => i > node.ply);
   return html`
-    <section class="coach tone-${grade}" aria-live="polite">
-      <h2><${GradeMark} grade=${grade} />${moveLabel(node)} ${node.san}<span class="coach-verdict">${note.headline}</span></h2>
+    <${Says} mood=${MOODS[grade]}>
+      <strong class="tone-${grade}"><${GradeMark} grade=${grade} />${node.san}<span class="coach-verdict">${note.headline}</span></strong>
       <p>${note.detail}</p>
       ${grade !== "book" && named}
       ${note.bestLine && html`<button type="button" class="line-btn" onClick=${() => s.playLine(node.parent, before.pv.slice(0, 6))}>
@@ -190,16 +190,10 @@ function Coach({ node, grade }) {
         <span>It runs into</span><span class="san">${note.reply}</span></button>`}
       ${working}
       ${nextMoment > 0 && html`<button type="button" class="next-moment" onClick=${() => s.goTo(s.line.value[nextMoment])}>Next key moment: ${label(s.line.value[nextMoment])}</button>`}
-    </section>`;
+    <//>`;
 }
 
 const label = (n) => `${moveLabel(n)} ${n.san}`;
-
-function intro({ moments, accuracy }) {
-  const scores = `White played at ${accuracy.w ?? "–"}% accuracy and Black at ${accuracy.b ?? "–"}%.`;
-  if (!moments.length) return `${scores} Neither side made a serious error.`;
-  return `${scores} There ${moments.length === 1 ? "is one moment" : `are ${moments.length} moments`} worth a closer look.`;
-}
 
 function Lines({ node, live }) {
   const on = s.engineOn.value;
@@ -231,11 +225,11 @@ function Report() {
   const mine = sum.moments.filter((i) => s.grades.value[i] !== "inaccuracy" && (!game.you || s.line.value[i].color === game.you));
   return html`
     <div class="report">
+      <div class="report-rings">${["w", "b"].map((c) => html`<${Ring} value=${sum.accuracy[c]} label=${`${c === "w" ? game.white : game.black}`} />`)}<p class="quiet">Accuracy</p></div>
       <table>
-        <caption class="visually-hidden">Accuracy and move grades for each player</caption>
-        <thead><tr><th scope="col"><span class="player-side w"></span>${game.white}</th><td></td><th scope="col"><span class="player-side b"></span>${game.black}</th></tr></thead>
+        <caption class="visually-hidden">Move grades for each player</caption>
+        <thead class="visually-hidden"><tr><th scope="col">${game.white}</th><th scope="col">Grade</th><th scope="col">${game.black}</th></tr></thead>
         <tbody>
-          <tr class="accuracy"><td>${sum.accuracy.w ?? "–"}<small>%</small></td><th scope="row">Accuracy</th><td>${sum.accuracy.b ?? "–"}<small>%</small></td></tr>
           ${Object.entries(GRADES).filter(([g]) => g !== "forced" || sum.counts.w[g] || sum.counts.b[g]).map(([g, { plural }]) => html`
             <tr><td>${sum.counts.w[g] ?? 0}</td><th scope="row"><${GradeMark} grade=${g} />${plural}</th><td>${sum.counts.b[g] ?? 0}</td></tr>`)}
         </tbody>

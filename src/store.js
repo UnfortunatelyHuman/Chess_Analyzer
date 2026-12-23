@@ -22,9 +22,16 @@ export function notify(message, action = null) {
   toastTimer = setTimeout(() => (toast.value = null), action ? 7000 : 3500);
 }
 
-const narrow = matchMedia("(max-width: 860px)");
-export const phone = signal(narrow.matches);
-narrow.addEventListener("change", (e) => (phone.value = e.matches));
+/** A signal that follows a media query. */
+function media(query) {
+  const list = matchMedia(query);
+  const matches = signal(list.matches);
+  list.addEventListener("change", (e) => (matches.value = e.matches));
+  return matches;
+}
+export const phone = media("(max-width: 860px)");
+/** A phone on its side has no height to spare above the board. */
+export const sideways = media("(max-height: 500px) and (orientation: landscape)");
 
 /** Set when the browser offers to install the app. */
 export const installPrompt = signal(null);
@@ -43,7 +50,8 @@ const oldTheme = localStorage.getItem("chessAnalyzerTheme");
 const oldSettings = read("chessAnalyzerSettings", {});
 export const DEFAULTS = {
   theme: oldTheme === "ivory" ? "light" : oldTheme ? "dark" : "system",
-  board: "slate",
+  board: "wood",
+  pieces: "club",
   depth: 16,
   lines: Math.min(5, Math.max(1, oldSettings.engineLines ?? 3)),
   evalBar: oldSettings.showEvalBar ?? true,
@@ -54,16 +62,20 @@ export const DEFAULTS = {
   blindfold: false,
   usernames: { "chess.com": "", lichess: "" },
 };
-export const settings = signal({ ...DEFAULTS, ...read("ca.settings", {}) });
+const savedSettings = read("ca.settings", {});
+// The blue board was the default before the wooden one, so nobody chose it: move those over once.
+if (!savedSettings.pieces && savedSettings.board === "slate") delete savedSettings.board;
+export const settings = signal({ ...DEFAULTS, ...savedSettings });
 export const setSetting = (key, value) => (settings.value = { ...settings.value, [key]: value });
 
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
 const applyTheme = () => {
-  const { theme, board } = settings.value;
+  const { theme, board, pieces } = settings.value;
   const dark = theme === "dark" || (theme === "system" && prefersDark.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.board = board;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121938" : "#edf1fb");
+  document.documentElement.dataset.pieces = pieces;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0e382c" : "#dfecdf");
 };
 prefersDark.addEventListener("change", applyTheme);
 effect(() => {
@@ -113,7 +125,7 @@ effect(() => {
 });
 
 const sameGame = (a, b) =>
-  a.white === b.white && a.black === b.black && a.date === b.date && a.site === b.site &&
+  a.white === b.white && a.black === b.black && a.date === b.date &&
   a.startFen === b.startFen && a.moves.join() === b.moves.join();
 
 const guessSide = (game) => {
@@ -135,7 +147,7 @@ export function addGame(game, you = guessSide(game)) {
 /** Save several games at once, oldest first, and return how many were new. */
 export function addGames(list) {
   const before = games.value.length;
-  batch(() => list.forEach((g) => addGame(g, g.you ?? guessSide(g))));
+  batch(() => list.filter((g) => !removed.has(g.site)).forEach((g) => addGame(g, g.you ?? guessSide(g))));
   return games.value.length - before;
 }
 
@@ -148,13 +160,27 @@ export function updateGame(id, changes) {
   games.value = games.value.map((g) => (g.id === id ? { ...g, ...changes } : g));
 }
 
+// Links of deleted games, so that fetching new games doesn't bring them back.
+const removed = new Set(read("ca.removed", []));
+function setRemoved(site, gone) {
+  if (!/^https?:/.test(site ?? "")) return;
+  removed[gone ? "add" : "delete"](site);
+  try {
+    localStorage.setItem("ca.removed", JSON.stringify([...removed].slice(-500)));
+  } catch {}
+}
+
 export function deleteGame(id) {
   const index = games.value.findIndex((g) => g.id === id);
   const [game] = games.value.slice(index, index + 1);
   games.value = games.value.filter((g) => g.id !== id);
+  setRemoved(game.site, true);
   notify("Game deleted.", {
     label: "Undo",
-    run: () => (games.value = [...games.value.slice(0, index), game, ...games.value.slice(index)]),
+    run: () => {
+      setRemoved(game.site, false);
+      games.value = [...games.value.slice(0, index), game, ...games.value.slice(index)];
+    },
   });
 }
 
@@ -171,7 +197,7 @@ export function recordPractice(key, solved) {
   const streak = solved ? (practice.value[key]?.streak ?? 0) + 1 : 0;
   const due = solved ? Date.now() + GAPS[Math.min(streak, GAPS.length) - 1] * DAY : Date.now();
   practice.value = { ...practice.value, [key]: { streak, due } };
-  markActive();
+  markActive("puzzle");
 }
 
 // Puzzles: rating, what has been seen, best rush scores
@@ -194,13 +220,13 @@ export function recordPuzzle(puzzle, outcome) {
     seen: { ...p.seen, [puzzle.id]: solved ? 1 : 0 },
     history: [...p.history, { at: Date.now(), value: rating }].slice(-200),
   };
-  markActive();
+  if (outcome !== "failed") markActive("puzzle");
   return rating - p.rating;
 }
 
 /** Returns true when it beats the old best. */
 export function recordRush(score) {
-  markActive();
+  if (score) markActive("puzzle");
   if (score <= puzzles.value.rush) return false;
   puzzles.value = { ...puzzles.value, rush: score };
   return true;
@@ -209,13 +235,40 @@ export function recordRush(score) {
 // Days on which something was reviewed, solved or played
 const dayKey = (t = Date.now()) => new Date(t).toLocaleDateString("sv");
 export const activity = signal(read("ca.activity", []));
-export function markActive() {
+
+/** The three things to do each day, and how many of each. */
+export const GOALS = { puzzle: 5, game: 1, review: 1 };
+const done = signal(read("ca.today", {}));
+export const today = () => (done.value.day === dayKey() ? done.value : { day: dayKey(), puzzle: 0, game: 0, review: 0 });
+export const goalsMet = () => Object.entries(GOALS).every(([k, n]) => today()[k] >= n);
+/** Set when the last of the day's goals has just been reached. */
+export const celebrate = signal(false);
+
+/** Note that something was done today: a "puzzle", "game" or "review". */
+export function markActive(kind) {
+  const before = goalsMet();
+  done.value = { ...today(), [kind]: today()[kind] + 1 };
+  try {
+    localStorage.setItem("ca.today", JSON.stringify(done.value));
+  } catch {}
+  if (!before && goalsMet()) celebrate.value = true;
   if (activity.value.at(-1) === dayKey()) return;
   activity.value = [...activity.value, dayKey()].slice(-400);
   try {
     localStorage.setItem("ca.activity", JSON.stringify(activity.value));
   } catch {}
 }
+/** The last seven days, oldest first: { name, active, now } */
+export function week() {
+  const days = new Set(activity.value);
+  return Array.from({ length: 7 }, (_, i) => {
+    const at = new Date();
+    at.setHours(12);
+    at.setDate(at.getDate() - 6 + i);
+    return { name: at.toLocaleDateString(undefined, { weekday: "narrow" }), active: days.has(dayKey(at)), now: i === 6 };
+  });
+}
+
 /** Days in a row, counting today or, if nothing has happened yet today, up to yesterday. */
 export function streak() {
   const days = new Set(activity.value);

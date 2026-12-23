@@ -39,7 +39,8 @@ export function Settings() {
       </section>
       <section><h2>Board</h2>
         <${Choice} name="theme" title="Theme" options=${[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
-        <${Choice} name="board" title="Board color" options=${[["slate", "Blue"], ["green", "Green"], ["wood", "Wood"]]} />
+        <${Choice} name="board" title="Board color" options=${[["wood", "Wood"], ["green", "Green"], ["slate", "Blue"]]} />
+        <${Choice} name="pieces" title="Pieces" options=${[["club", "Club"], ["classic", "Classic"]]} />
         <${Toggle} name="coordinates" title="Coordinates" about="Label the ranks and files." />
         <${Toggle} name="sound" title="Sounds" about="Play a knock when pieces move." />
         ${"vibrate" in navigator && html`<${Toggle} name="haptics" title="Vibration" about="A small buzz when pieces move, on phones." />`}

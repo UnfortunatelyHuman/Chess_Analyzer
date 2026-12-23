@@ -5,18 +5,19 @@ import { Engine } from "./lib/engine.js";
 import { addMove, createRoot, gameEnd, pathTo, START_FEN, turnOf, uciToMove } from "./lib/tree.js";
 import { other, winPercentFor } from "./lib/score.js";
 import { play, playMove } from "./lib/sound.js";
+import { RIVALS } from "./lib/cast.js";
 import { addGame, markActive, notify } from "./store.js";
 
 // The first three pick from several moves so that they err the way people do;
 // the rest use Stockfish's own strength limit.
 export const LEVELS = [
-  { name: "Beginner", piece: "pawn", about: "Misses a lot and often leaves pieces hanging", depth: 3, spread: 16 },
-  { name: "Casual", piece: "pawn", about: "Sees simple threats, slips regularly", depth: 5, spread: 8 },
-  { name: "Improver", piece: "knight", about: "Takes whatever you leave hanging", depth: 7, spread: 3.5 },
-  { name: "Club player", piece: "bishop", about: "Stockfish held to 1500", elo: 1500, movetime: 250 },
-  { name: "Strong club player", piece: "rook", about: "Stockfish held to 1900", elo: 1900, movetime: 350 },
-  { name: "Expert", piece: "queen", about: "Stockfish held to 2300", elo: 2300, movetime: 500 },
-  { name: "Full strength", piece: "king", about: "Stockfish with no limits", movetime: 900 },
+  { name: "Beginner", depth: 3, spread: 16 },
+  { name: "Casual", depth: 5, spread: 8 },
+  { name: "Improver", depth: 7, spread: 3.5 },
+  { name: "Club player", elo: 1500, movetime: 250 },
+  { name: "Strong club player", elo: 1900, movetime: 350 },
+  { name: "Expert", elo: 2300, movetime: 500 },
+  { name: "Full strength", movetime: 900 },
 ];
 
 export const TIMES = [
@@ -261,16 +262,16 @@ function finish(end) {
   stopClock();
   outcome.value = end;
   count(end);
-  markActive();
+  if (end.reason !== "resignation" || node.value.ply >= 6) markActive("game");
   save();
-  play("end");
+  play(end.result === "1/2-1/2" ? "end" : (end.result === "1-0") === (match.value.you === "w") ? "win" : "lose");
 }
 
 /** Save the finished game to the library and return it. */
 export function keep() {
   const { root, you, level } = match.value;
   const nodes = line().slice(1);
-  const rival = `Stockfish (${LEVELS[level].name})`;
+  const rival = `${RIVALS[level].name} (Stockfish)`;
   return addGame(
     {
       white: you === "w" ? "You" : rival,
@@ -280,6 +281,7 @@ export function keep() {
       result: outcome.value.result,
       termination: outcome.value.reason,
       date: new Date().toLocaleDateString("sv").replaceAll("-", "."),
+      playedAt: Date.now(),
       event: "Game against the engine",
       site: "",
       startFen: root.fen,
