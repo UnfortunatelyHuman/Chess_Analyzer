@@ -51,7 +51,7 @@ async function fromLichess(username, max) {
 
 /** The game id and site behind a shared link, or null. */
 export function parseLink(text) {
-  const lichess = text.match(/lichess\.org\/(?:game\/export\/|embed\/game\/)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?=$|[\s/?#)])/);
+  const lichess = text.match(/lichess\.org\/(?:embed\/)?(?:game\/)?(?:export\/)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?=$|[\s/?#)])/);
   if (lichess && !/lichess\.org\/(training|analysis|practice|learn|account)/.test(text)) return { site: "lichess", id: lichess[1] };
   const chesscom = text.match(/chess\.com\/(?:\w{2}\/)?(?:analysis\/)?(?:game\/)?(live|daily)\/(?:game\/)?([\w-]+)/) ?? text.match(/chess\.com\/(live|daily)\/game\/([\w-]+)/);
   return chesscom ? { site: "chess.com", id: chesscom[2] } : null;

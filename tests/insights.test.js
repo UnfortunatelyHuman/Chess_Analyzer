@@ -44,6 +44,7 @@ test("mistakes come back as the position before them", () => {
 test("game links are recognised", () => {
   assert.deepEqual(parseLink("https://lichess.org/AbCd1234"), { site: "lichess", id: "AbCd1234" });
   assert.deepEqual(parseLink("look https://lichess.org/AbCd1234wxyz ok"), { site: "lichess", id: "AbCd1234" });
+  assert.deepEqual(parseLink("https://lichess.org/game/AbCd1234"), { site: "lichess", id: "AbCd1234" });
   assert.deepEqual(parseLink("https://lichess.org/AbCd1234/black#12"), { site: "lichess", id: "AbCd1234" });
   assert.deepEqual(parseLink("https://www.chess.com/game/live/123456789"), { site: "chess.com", id: "123456789" });
   assert.deepEqual(parseLink("https://www.chess.com/live/game/123456789?username=x"), { site: "chess.com", id: "123456789" });

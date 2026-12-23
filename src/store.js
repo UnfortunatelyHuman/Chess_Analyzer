@@ -125,7 +125,7 @@ effect(() => {
 });
 
 const sameGame = (a, b) =>
-  a.white === b.white && a.black === b.black && a.date === b.date && a.site === b.site &&
+  a.white === b.white && a.black === b.black && a.date === b.date &&
   a.startFen === b.startFen && a.moves.join() === b.moves.join();
 
 const guessSide = (game) => {
