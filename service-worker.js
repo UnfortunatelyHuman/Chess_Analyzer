@@ -1,7 +1,7 @@
 // Keeps the app usable offline. The network wins whenever it is available, so a
 // new release shows up on the next load; the cache is only a fallback. Large
 // files under vendor/ and data/ are served from cache and refreshed behind it.
-const CACHE = "chess-analyzer-4";
+const CACHE = "chess-analyzer-5";
 
 const FILES = `
 ./ favicon.svg manifest.json styles/app.css styles/pieces.css assets/logo.svg data/openings.json data/puzzles.json
@@ -11,7 +11,7 @@ src/components/workspace.js src/import.js src/lib/analysis.js src/lib/cast.js sr
 src/lib/engine.js src/lib/insights.js src/lib/lessons.js src/lib/openings.js src/lib/pgn.js
 src/lib/puzzles.js src/lib/score.js src/lib/shapes.js src/lib/sound.js src/lib/sources.js
 src/lib/tree.js src/main.js src/match.js src/queue.js src/session.js
-src/store.js src/views/editor.js src/views/games.js src/views/home.js src/views/insights.js
+src/lib/validate.js src/store.js src/views/editor.js src/views/games.js src/views/home.js src/views/insights.js
 src/views/play.js src/views/review.js src/views/settings.js src/views/train.js
 vendor/preact.js vendor/preact-hooks.js vendor/htm.js vendor/htm-preact.js vendor/signals.js vendor/signals-core.js
 vendor/chess.js vendor/chessground.js vendor/chessground.base.css vendor/chessground.cburnett.css
@@ -43,12 +43,14 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== location.origin) return;
 
+  // Stored without the query, which can hold a game someone shared.
+  const key = url.origin + url.pathname;
   const refresh = async () => {
     const res = await fetch(request);
-    if (res.ok) (await caches.open(CACHE)).put(request, res.clone());
+    if (res.ok) (await caches.open(CACHE)).put(key, res.clone());
     return res;
   };
-  const cached = () => caches.match(request, { ignoreSearch: true });
+  const cached = () => caches.match(key);
 
   if (/\/(vendor|data)\//.test(url.pathname)) {
     const update = refresh();

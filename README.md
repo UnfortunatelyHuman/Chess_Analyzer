@@ -13,7 +13,7 @@ It installs to a phone's home screen, works offline, and accepts games shared fr
 ## Run it
 
 ```sh
-npm start      # serves the folder at http://localhost:8080
+npm start      # serves the folder at http://localhost:8080, to this computer only
 ```
 
 It is plain HTML, CSS and JavaScript modules with no build step, so GitHub Pages can serve the repository as it is.
@@ -33,12 +33,19 @@ npm run vendor # refresh vendor/ and data/ after changing a dependency version
 | `src/match.js` | A game against the engine |
 | `src/lib/shapes.js`, `src/lib/cast.js` | The drawn pieces, and the characters made from them. Run `node tools/pieces.js` after changing a shape |
 | `src/queue.js` | Reviews games one after another in the background |
+| `src/lib/validate.js` | Checks on everything that comes from outside |
 | `src/import.js` | Every way a game gets in |
 | `src/store.js` | Settings, saved games and practice history (`localStorage`) |
 | `src/views/`, `src/components/` | Screens and their parts (Preact, without JSX) |
 | `vendor/`, `data/` | Generated copies of dependencies and opening names, and the puzzle set (`tools/puzzles.py`) |
 
 When you add a source file, list it in `service-worker.js` so it works offline.
+
+## Security
+
+- `index.html` carries a Content Security Policy: only this site's own scripts run, and the page can only contact Chess.com and Lichess. The tests fail if an inline script changes without its hash.
+- Everything from a file, a link, another site or browser storage goes through `src/lib/validate.js` before the app uses it.
+- The tests compare every file in `vendor/` with the published package it came from, and packages can't run scripts when they install (`.npmrc`).
 
 ## License
 

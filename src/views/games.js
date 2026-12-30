@@ -5,7 +5,7 @@ import { SITES } from "../lib/sources.js";
 import { pointsFor } from "../lib/insights.js";
 import { addGame, byNewest, deleteGame, games, notify, settings } from "../store.js";
 import { batch as reviewing, clearQueue, enqueue, needsReview, queue } from "../queue.js";
-import { accounts, connect, disconnect, importText, open, sync, syncing } from "../import.js";
+import { accounts, connect, disconnect, importText, open, readFile, sync, syncing } from "../import.js";
 import { MiniBoard } from "../components/mini-board.js";
 import { Segmented } from "../components/parts.js";
 import { Icon, IconButton } from "../components/icons.js";
@@ -57,27 +57,27 @@ function Paste({ onDone }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = async (value) => {
+  const submit = async (read) => {
     setError("");
     setBusy(true);
     try {
-      await importText(value);
+      await importText(await read());
       onDone();
     } catch (e) {
       setError(e.message);
     }
     setBusy(false);
   };
-  const readFile = async (file) => file && submit(await file.text());
+  const openFile = (file) => file && submit(() => readFile(file));
   return html`
-    <form class="paste" onSubmit=${(e) => (e.preventDefault(), submit(text))}
-      onDragOver=${(e) => e.preventDefault()} onDrop=${(e) => (e.preventDefault(), readFile(e.dataTransfer.files[0]))}>
+    <form class="paste" onSubmit=${(e) => (e.preventDefault(), submit(() => text))}
+      onDragOver=${(e) => e.preventDefault()} onDrop=${(e) => (e.preventDefault(), openFile(e.dataTransfer.files[0]))}>
       <label class="field"><span>A Lichess game link, PGN moves, or a FEN position</span>
         <textarea rows="4" value=${text} onInput=${(e) => setText(e.target.value)} placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5" spellcheck=${false}></textarea></label>
       <div class="row">
         <button class="primary" disabled=${busy || !text.trim()}>${busy ? "Opening…" : "Open it"}</button>
         <label class="button"><${Icon} name="file" size=${18} />Choose a .pgn file
-          <input type="file" accept=".pgn,.txt" class="visually-hidden" onChange=${(e) => (readFile(e.target.files[0]), (e.target.value = ""))} /></label>
+          <input type="file" accept=".pgn,.txt" class="visually-hidden" onChange=${(e) => (openFile(e.target.files[0]), (e.target.value = ""))} /></label>
       </div>
       ${error && html`<p class="error" role="alert">${error}</p>`}
     </form>`;

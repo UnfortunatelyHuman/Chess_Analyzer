@@ -29,6 +29,7 @@ async function fromChessCom(username, max) {
   const { archives = [] } = await (await get(base, {}, "chess.com", username)).json();
   const found = [];
   for (const url of archives.slice(-6).reverse()) {
+    if (!String(url).startsWith("https://api.chess.com/pub/player/")) continue;
     const { games = [] } = await (await get(url, {}, "chess.com", username)).json();
     for (const g of games.reverse()) {
       if (g.rules !== "chess" || !g.pgn) continue;

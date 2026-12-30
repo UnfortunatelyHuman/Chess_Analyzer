@@ -2,6 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- What this page may load and who it may talk to. The two script hashes are the inline scripts
+         below: after editing either one, run the tests, which print the new hash. The style hash
+         allows one attribute that Chessground writes, "color-scheme:light only". -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-/uKKR1ArQnhlRmA/N7OwYY7Grsm/31a7qtGvbvjP/LI=' 'sha256-e8kdEJKx9LRTcnJ1BAgEtqi5af+z84wyuC1dzxfcbo0='; worker-src 'self'; style-src 'self' 'unsafe-hashes' 'sha256-SyXRxMCl6H7Kgy9uTmu1UZqVBsRmMBF4sHRiTO3FQc0='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.chess.com https://lichess.org; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chess Analyzer</title>
     <meta name="description" content="Review your chess games with Stockfish, see where they turned, practice the moves you missed, and solve puzzles at your level." />

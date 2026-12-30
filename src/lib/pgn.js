@@ -1,6 +1,7 @@
 import { Chess, validateFen } from "chess.js";
 import { START_FEN, addMove, createRoot, moveNumberOf } from "./tree.js";
 import { GRADES } from "./score.js";
+import { cleanFen, MAX_PLIES } from "./validate.js";
 
 /** Split a file that may hold many games. */
 export function splitPgn(text) {
@@ -34,7 +35,10 @@ function normalise(pgn) {
   return headers.length ? `${headers.join("\n")}\n\n${rest.trim() || "*"}` : rest;
 }
 
-const known = (v) => (v && v !== "?" && !/^\?+[.?]*$/.test(v) ? v : "");
+const known = (v) => {
+  const short = (v ?? "").slice(0, 500);
+  return /^\?[.?]*$/.test(short) ? "" : short;
+};
 
 /** Parse one game. Throws an Error whose message can be shown to the user. */
 export function parsePgn(pgn) {
@@ -57,8 +61,9 @@ export function parsePgn(pgn) {
   }
   const history = chess.history({ verbose: true });
   const h = chess.getHeaders();
-  const startFen = h.FEN && validateFen(h.FEN).ok ? h.FEN : START_FEN;
+  const startFen = cleanFen(h.FEN) ?? START_FEN;
   if (!history.length) throw new Error("There are no moves in this game yet.");
+  if (history.length > MAX_PLIES) throw new Error("That game is too long to analyze.");
 
   const clocks = new Map();
   for (const { fen, comment } of chess.getComments()) {

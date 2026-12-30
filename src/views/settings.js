@@ -1,5 +1,6 @@
 import { html } from "htm/preact";
 import { exportBackup, games, importBackup, install, installPrompt, notify, setSetting, settings } from "../store.js";
+import { readFile } from "../import.js";
 import { Segmented } from "../components/parts.js";
 
 const Toggle = ({ name, title, about }) => html`
@@ -20,7 +21,7 @@ function download() {
 async function restore(file) {
   if (!file) return;
   try {
-    const n = importBackup(await file.text());
+    const n = importBackup(await readFile(file));
     notify(n ? `${n} ${n === 1 ? "game" : "games"} restored.` : "Everything in that backup is already here.");
   } catch {
     notify("That file isn't a Chess Analyzer backup.");

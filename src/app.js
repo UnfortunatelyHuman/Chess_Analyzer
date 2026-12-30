@@ -1,6 +1,6 @@
 import { html } from "htm/preact";
 import { signal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useErrorBoundary } from "preact/hooks";
 import { Icon } from "./components/icons.js";
 import { focused } from "./components/workspace.js";
 import { Home } from "./views/home.js";
@@ -14,7 +14,14 @@ import { Settings } from "./views/settings.js";
 import { Confetti } from "./components/celebrate.js";
 import { celebrate, notify, settings, toast } from "./store.js";
 
-const read = () => location.hash.slice(2).split("/").map(decodeURIComponent);
+const decode = (part) => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return ""; // a mangled link
+  }
+};
+const read = () => location.hash.slice(2).split("/").map(decode);
 const route = signal(read());
 addEventListener("hashchange", () => (route.value = read()));
 
@@ -44,6 +51,14 @@ function Page({ page, a, b }) {
   }
 }
 
+/** One broken screen shouldn't take the rest of the app with it. */
+function Guard({ children }) {
+  const [error] = useErrorBoundary((e) => console.error(e));
+  if (!error) return children;
+  return html`<div class="page-body blank"><h1>This screen couldn't open</h1>
+    <p>Your saved games are still here.</p><a class="button" href="#/home">Go home</a></div>`;
+}
+
 export function App() {
   settings.value;
   const [name, a, b] = route.value;
@@ -67,7 +82,7 @@ export function App() {
         ${NAV.map(([id, label]) => html`
           <a href=${`#/${id}`} class="nav-link nav-${id}" aria-current=${section === id ? "page" : null}><${Icon} name=${id} size=${23} /><span>${label}</span></a>`)}
       </nav>
-      <main class="page"><${Page} page=${page} a=${a} b=${b} /></main>
+      <main class="page"><${Guard} key=${route.value.join("/")}><${Page} page=${page} a=${a} b=${b} /><//></main>
       ${celebrate.value && html`<${Confetti} count=${60} />`}
       <div class="toast-area" role="status">
         ${toast.value && html`

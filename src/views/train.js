@@ -140,7 +140,7 @@ function Exercise({ exercise, judge, onResult, onNext, nextLabel = "Next", top, 
 }
 
 function Rated({ start }) {
-  const theme = THEMES[start] ? start : null;
+  const theme = Object.hasOwn(THEMES, start ?? "") ? start : null;
   const pick = (avoid) => pickPuzzle({ rating: puzzles.peek().rating, theme, seen: puzzles.peek().seen, avoid: new Set(avoid) });
   const [puzzle, setPuzzle] = useState(() => (!theme && puzzleById(start)) || pick([]));
   const [change, setChange] = useState(0);

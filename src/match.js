@@ -6,6 +6,7 @@ import { addMove, createRoot, gameEnd, pathTo, START_FEN, turnOf, uciToMove } fr
 import { other, winPercentFor } from "./lib/score.js";
 import { play, playMove } from "./lib/sound.js";
 import { RIVALS } from "./lib/cast.js";
+import { cleanRecord } from "./lib/validate.js";
 import { addGame, markActive, notify } from "./store.js";
 
 // The first three pick from several moves so that they err the way people do;
@@ -51,7 +52,14 @@ export const hint = signal(null);
 
 /** Finished games against each level: { [level]: [won, drawn, lost] } */
 const RECORD = "ca.record";
-export const record = signal(JSON.parse(localStorage.getItem(RECORD) ?? "{}"));
+const readRecord = () => {
+  try {
+    return cleanRecord(JSON.parse(localStorage.getItem(RECORD)));
+  } catch {
+    return {};
+  }
+};
+export const record = signal(readRecord());
 function count({ result }) {
   const { level, you } = match.value;
   const i = result === "1/2-1/2" ? 1 : (result === "1-0") === (you === "w") ? 0 : 2;
@@ -122,13 +130,15 @@ export function resume() {
     let n = root;
     for (const [uci, clock] of old.moves) {
       n = addMove(n, uciToMove(uci));
-      n.clock = clock;
+      n.clock = typeof clock === "string" ? clock : null;
     }
+    const time = TIMES.find((t) => t.id === old.time) ?? TIMES[0];
+    const running = time.base && Number.isFinite(old.clocks?.w) && Number.isFinite(old.clocks?.b);
     batch(() => {
-      match.value = { root, you: old.you, level: old.level, time: TIMES.find((t) => t.id === old.time) };
+      match.value = { root, you: old.you === "b" ? "b" : "w", level: old.level, time };
       node.value = n;
       outcome.value = null;
-      clocks.value = old.clocks;
+      clocks.value = running ? { w: old.clocks.w, b: old.clocks.b } : null;
     });
     after();
   } catch {
