@@ -2,6 +2,9 @@
 import { batch, effect, signal } from "@preact/signals";
 import { parsePgn } from "./lib/pgn.js";
 import { nextRating } from "./lib/puzzles.js";
+import {
+  cleanDays, cleanGame, cleanGames, cleanLinks, cleanPractice, cleanPuzzles, cleanSettings, cleanToday, isObject, isPlayable,
+} from "./lib/validate.js";
 
 const read = (key, fallback) => {
   try {
@@ -47,25 +50,25 @@ export async function install() {
 
 // Settings
 const oldTheme = localStorage.getItem("chessAnalyzerTheme");
-const oldSettings = read("chessAnalyzerSettings", {});
+const oldSettings = Object(read("chessAnalyzerSettings", {}));
 export const DEFAULTS = {
   theme: oldTheme === "ivory" ? "light" : oldTheme ? "dark" : "system",
   board: "wood",
   pieces: "club",
   depth: 16,
-  lines: Math.min(5, Math.max(1, oldSettings.engineLines ?? 3)),
-  evalBar: oldSettings.showEvalBar ?? true,
-  arrows: oldSettings.showArrows ?? true,
+  lines: Math.min(5, Math.max(1, Math.round(oldSettings.engineLines) || 3)),
+  evalBar: oldSettings.showEvalBar !== false,
+  arrows: oldSettings.showArrows !== false,
   coordinates: true,
   sound: true,
   haptics: true,
   blindfold: false,
   usernames: { "chess.com": "", lichess: "" },
 };
-const savedSettings = read("ca.settings", {});
+const savedSettings = Object(read("ca.settings", {}));
 // The blue board was the default before the wooden one, so nobody chose it: move those over once.
 if (!savedSettings.pieces && savedSettings.board === "slate") delete savedSettings.board;
-export const settings = signal({ ...DEFAULTS, ...savedSettings });
+export const settings = signal(cleanSettings(savedSettings, DEFAULTS));
 export const setSetting = (key, value) => (settings.value = { ...settings.value, [key]: value });
 
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
@@ -88,16 +91,17 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 
 /** Bring over games saved by the previous version. Its own copy is left alone. */
 function migrate() {
-  return read("chessAnalyzerLibrary", []).flatMap((old) => {
+  const old = read("chessAnalyzerLibrary", []);
+  return (Array.isArray(old) ? old : []).flatMap((old) => {
     try {
-      return [{ ...parsePgn(old.pgn), id: newId(), addedAt: old.id || Date.now(), you: null, analysis: null }];
+      return [cleanGame({ ...parsePgn(old.pgn), id: newId(), addedAt: Number(old.id) || Date.now() })].filter(Boolean);
     } catch {
       return [];
     }
   });
 }
 
-export const games = signal(read("ca.games", null) ?? migrate());
+export const games = signal(localStorage.getItem("ca.games") ? cleanGames(read("ca.games", [])) : migrate());
 
 function saveGames() {
   try {
@@ -136,7 +140,9 @@ const guessSide = (game) => {
 };
 
 /** Save a parsed game, or return the copy already in the library. */
-export function addGame(game, you = guessSide(game)) {
+export function addGame(raw, you = guessSide(raw)) {
+  const game = cleanGame(raw);
+  if (!game) throw new Error("That game can't be opened.");
   const existing = games.value.find((g) => sameGame(g, game));
   if (existing) return existing;
   const saved = { ...game, id: newId(), addedAt: Date.now(), you, analysis: null };
@@ -161,7 +167,7 @@ export function updateGame(id, changes) {
 }
 
 // Links of deleted games, so that fetching new games doesn't bring them back.
-const removed = new Set(read("ca.removed", []));
+const removed = new Set(cleanLinks(read("ca.removed", [])));
 function setRemoved(site, gone) {
   if (!/^https?:/.test(site ?? "")) return;
   removed[gone ? "add" : "delete"](site);
@@ -187,7 +193,7 @@ export function deleteGame(id) {
 // Practice: puzzle key -> { streak, due }
 const DAY = 86400000;
 const GAPS = [1, 3, 7, 21, 60];
-export const practice = signal(read("ca.practice", {}));
+export const practice = signal(cleanPractice(read("ca.practice", {})));
 effect(() => {
   try {
     localStorage.setItem("ca.practice", JSON.stringify(practice.value));
@@ -201,7 +207,8 @@ export function recordPractice(key, solved) {
 }
 
 // Puzzles: rating, what has been seen, best rush scores
-export const puzzles = signal({ rating: 1000, played: 0, solved: 0, seen: {}, history: [], rush: 0, ...read("ca.puzzles", {}) });
+const NEW_PLAYER = { rating: 1000, played: 0, solved: 0, seen: {}, history: [], rush: 0 };
+export const puzzles = signal(cleanPuzzles(read("ca.puzzles", {}), NEW_PLAYER));
 effect(() => {
   try {
     localStorage.setItem("ca.puzzles", JSON.stringify(puzzles.value));
@@ -234,11 +241,11 @@ export function recordRush(score) {
 
 // Days on which something was reviewed, solved or played
 const dayKey = (t = Date.now()) => new Date(t).toLocaleDateString("sv");
-export const activity = signal(read("ca.activity", []));
+export const activity = signal(cleanDays(read("ca.activity", [])));
 
 /** The three things to do each day, and how many of each. */
 export const GOALS = { puzzle: 5, game: 1, review: 1 };
-const done = signal(read("ca.today", {}));
+const done = signal(cleanToday(read("ca.today", {})));
 export const today = () => (done.value.day === dayKey() ? done.value : { day: dayKey(), puzzle: 0, game: 0, review: 0 });
 export const goalsMet = () => Object.entries(GOALS).every(([k, n]) => today()[k] >= n);
 /** Set when the last of the day's goals has just been reached. */
@@ -289,12 +296,14 @@ export const exportBackup = () =>
 
 export function importBackup(text) {
   const data = JSON.parse(text);
-  if (data.app !== "chess-analyzer" || !Array.isArray(data.games)) throw new Error("not a backup");
-  const valid = data.games.filter((g) => g && typeof g.id === "string" && Array.isArray(g.moves) && typeof g.startFen === "string");
+  if (!isObject(data) || data.app !== "chess-analyzer" || !Array.isArray(data.games)) throw new Error("not a backup");
   const have = new Set(games.value.map((g) => g.id));
+  const valid = cleanGames(data.games).filter(isPlayable);
+  if (data.games.length && !valid.length) throw new Error("no readable games");
   const fresh = valid.filter((g) => !have.has(g.id));
   games.value = [...fresh, ...games.value].sort((a, b) => b.addedAt - a.addedAt);
-  practice.value = { ...data.practice, ...practice.value };
-  if (data.puzzles?.played > puzzles.value.played) puzzles.value = { ...puzzles.value, ...data.puzzles };
+  practice.value = { ...cleanPractice(data.practice), ...practice.value };
+  const progress = cleanPuzzles(data.puzzles, NEW_PLAYER);
+  if (progress.played > puzzles.value.played) puzzles.value = progress;
   return fresh.length;
 }

@@ -1,12 +1,13 @@
 // Copies the browser builds of our dependencies into vendor/, so the site can be
 // served as plain files with no build step. Run `npm install && npm run vendor`
 // after changing a version in package.json, and commit the result.
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 const nm = (p) => new URL(`../node_modules/${p}`, import.meta.url);
 const out = (p) => new URL(`../${p}`, import.meta.url);
 
-const files = {
+export const files = {
   "preact/dist/preact.mjs": "vendor/preact.js",
   "preact/hooks/dist/hooks.mjs": "vendor/preact-hooks.js",
   "htm/dist/htm.module.js": "vendor/htm.js",
@@ -31,23 +32,25 @@ const files = {
   "@fontsource-variable/hanken-grotesk/LICENSE": "vendor/licenses/hanken-grotesk.txt",
 };
 
-await mkdir(out("vendor/licenses"), { recursive: true });
-await mkdir(out("vendor/fonts"), { recursive: true });
-for (const [from, to] of Object.entries(files)) {
-  if (/\.m?js$/.test(from)) {
-    const text = await readFile(nm(from), "utf8");
-    await writeFile(out(to), text.replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n"));
-  } else {
-    await cp(nm(from), out(to));
-  }
+/** What a vendored file should hold. The tests compare this with what is committed. */
+export async function vendored(from) {
+  const data = await readFile(nm(from));
+  if (!/\.m?js$/.test(from)) return data;
+  return Buffer.from(data.toString("utf8").replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n"));
 }
 
-// Opening names: "<pieces> <side to move>" -> [ECO code, name]
-const openings = JSON.parse(await readFile(nm("chess-opening-info/data/openings.json"), "utf8"));
-const book = {};
-for (const o of openings.sort((a, b) => a.moves.length - b.moves.length)) {
-  const key = o.fen.split(" ").slice(0, 2).join(" ");
-  book[key] ??= [o.eco, o.name];
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await mkdir(out("vendor/licenses"), { recursive: true });
+  await mkdir(out("vendor/fonts"), { recursive: true });
+  for (const [from, to] of Object.entries(files)) await writeFile(out(to), await vendored(from));
+
+  // Opening names: "<pieces> <side to move>" -> [ECO code, name]
+  const openings = JSON.parse(await readFile(nm("chess-opening-info/data/openings.json"), "utf8"));
+  const book = {};
+  for (const o of openings.sort((a, b) => a.moves.length - b.moves.length)) {
+    const key = o.fen.split(" ").slice(0, 2).join(" ");
+    book[key] ??= [o.eco, o.name];
+  }
+  await writeFile(out("data/openings.json"), JSON.stringify(book));
+  console.log(`Vendored ${Object.keys(files).length} files and ${Object.keys(book).length} openings.`);
 }
-await writeFile(out("data/openings.json"), JSON.stringify(book));
-console.log(`Vendored ${Object.keys(files).length} files and ${Object.keys(book).length} openings.`);
